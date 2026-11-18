@@ -1,0 +1,157 @@
+// Sprout – didaktische Java-Bibliothek für die Sek II
+//   ./gradlew jar          build/libs/sprout.jar
+//   ./gradlew check        Tests (ohne Fenster) und Abgleich der doppelt vorhandenen Beispielklassen
+//   ./gradlew javadoc      Dokumentation der Klassen für Lernende
+//   ./gradlew schulpaket   build/distributions/sprout-schulpaket.zip: beide BlueJ-Projekte zum Kopieren
+//                          (lädt den SQLite-Treiber von Maven Central; ohne Netz: -PsqliteJar=<Datei>)
+
+plugins {
+    id 'java-library'
+}
+
+group = 'org.sproutjava'
+version = '0.1.0'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 17
+}
+
+repositories {
+    mavenCentral()
+}
+
+configurations {
+    // nur fürs Schulpaket: der SQLite-Treiber für die Datenbank-Beispiele; Sprout selbst braucht ihn nicht
+    sqlite { transitive = false }
+}
+
+dependencies {
+    sqlite 'org.xerial:sqlite-jdbc:3.46.1.3'
+}
+
+sourceSets {
+    test {
+        java {
+            // Testklassen im Standardpaket: Eigenbau-Varianten und der Nachbau der Abiturklassen
+            srcDir 'src/test/varianten'
+            srcDir 'beispiele/abitur'
+            exclude 'Vorfuehrung*.java'
+        }
+    }
+}
+
+tasks.named('jar') {
+    archiveFileName = 'sprout.jar'
+}
+
+// Eigene Tests ohne Testbibliothek: sprout.Tests mit main()
+tasks.register('sproutTests', JavaExec) {
+    group = 'verification'
+    description = 'Führt die Tests ohne Fenster aus'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'sprout.Tests'
+    systemProperty 'sprout.headless', 'true'
+    args layout.buildDirectory.dir('testbilder').get().asFile.path
+}
+tasks.register('vizTests', JavaExec) {
+    group = 'verification'
+    description = 'Testet die Erkennung von Datenstrukturen'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'sprout.viz.VizTests'
+    systemProperty 'sprout.headless', 'true'
+}
+tasks.named('check') { dependsOn 'sproutTests', 'vizTests' }
+
+tasks.named('javadoc') {
+    options.encoding = 'UTF-8'
+    options.docEncoding = 'UTF-8'
+    options.charSet = 'UTF-8'
+    options.locale = 'de_DE'
+    options.addStringOption('Xdoclint:none', '-quiet')
+    exclude 'sprout/spi/**', 'sprout/java2d/**'
+    title = 'Sprout – Klassen für Stufe 1 und 2'
+}
+
+// ------------------------------------------------------------------
+// Beispielklassen, die in zwei Ordnern liegen: in beispiele/ (für Java 25 ohne BlueJ) und in den
+// BlueJ-Projekten. Die Prüfung schlägt fehl, sobald eine Kopie von der anderen abweicht.
+
+def doppelteKlassen = [
+    'bluej-abitur': fileTree('beispiele/abitur') { include '*.java', '*.db'; exclude 'Vorfuehrung*.java' },
+    'bluej-projekt': fileTree('beispiele/stufe2') {
+        include 'Ampel.java', 'AmpelEinzeln.java', 'Auto.java', 'Ball.java', 'Ringstrasse.java',
+            'Schneemann.java', 'SchneemannEinzeln.java'
+    },
+]
+
+tasks.register('kopienPruefen') {
+    group = 'verification'
+    description = 'Prüft, dass die doppelt vorhandenen Beispielklassen gleich sind'
+    doppelteKlassen.each { ordner, quellen -> inputs.files(quellen); inputs.dir(ordner) }
+    doLast {
+        def abweichend = []
+        doppelteKlassen.each { ordner, quellen ->
+            quellen.each { original ->
+                def kopie = file("$ordner/${original.name}")
+                if (!kopie.exists() || kopie.bytes != original.bytes) {
+                    abweichend << "$ordner/${original.name}"
+                }
+            }
+        }
+        if (abweichend) {
+            throw new GradleException('Diese Kopien weichen vom Original in beispiele/ ab: ' + abweichend.join(', '))
+        }
+    }
+}
+tasks.named('check') { dependsOn 'kopienPruefen' }
+
+// ------------------------------------------------------------------
+// Schulpaket: beide BlueJ-Projekte mit der frisch gebauten Bibliothek, fertig zum Kopieren
+
+tasks.register('schulpaket', Zip) {
+    group = 'distribution'
+    description = 'Baut sprout-schulpaket.zip mit den BlueJ-Projekten Sprout-Projekt und Sprout-Abitur'
+    archiveFileName = 'sprout-schulpaket.zip'
+    destinationDirectory = layout.buildDirectory.dir('distributions')
+    def treiber = project.hasProperty('sqliteJar') ? files(project.property('sqliteJar')) : configurations.sqlite
+    into('sprout-schulpaket') {
+        from('schulpaket/LIESMICH.txt')
+        from(file('LICENSE')) { rename { 'LIZENZ.txt' } }
+        into('Sprout-Projekt') {
+            from('bluej-projekt') { exclude '+libs/**' }
+            into('+libs') { from tasks.named('jar') }
+        }
+        into('Sprout-Abitur') {
+            from('bluej-abitur') { exclude '+libs/**' }
+            into('+libs') {
+                from tasks.named('jar')
+                from(treiber) { rename { 'sqlite-jdbc.jar' } }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------
+// Werkzeug für Umbauten an den Ansichten (siehe src/test/java/sprout/Ansichtsvergleich.java)
+
+tasks.register('ansichtenZeichnen', JavaExec) {
+    group = 'verification'
+    description = 'Zeichnet alle Ansichten mit festen Daten nach -Pziel=<Ordner>'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'sprout.Ansichtsvergleich'
+    systemProperty 'sprout.headless', 'true'
+    args 'zeichnen', file(project.findProperty('ziel') ?: 'build/ansichten').path
+}
+tasks.register('ansichtenVergleichen', JavaExec) {
+    group = 'verification'
+    description = 'Vergleicht zwei Läufe von ansichtenZeichnen: -Pa=<Ordner> -Pb=<Ordner>'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'sprout.Ansichtsvergleich'
+    args 'vergleichen', file(project.findProperty('a') ?: 'build/vorher').path, file(project.findProperty('b') ?: 'build/nachher').path
+}

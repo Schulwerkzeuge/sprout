@@ -1,0 +1,537 @@
+package sprout.java2d;
+
+import java.awt.BasicStroke;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.FlowLayout;
+import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.GraphicsEnvironment;
+import java.awt.RenderingHints;
+import java.awt.event.KeyAdapter;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.awt.geom.AffineTransform;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.Line2D;
+import java.awt.geom.Path2D;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.reflect.InvocationTargetException;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import javax.imageio.ImageIO;
+import javax.swing.AbstractButton;
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JToggleButton;
+import javax.swing.SwingUtilities;
+import javax.swing.Timer;
+
+import sprout.spi.Backend;
+import sprout.spi.ImageHandle;
+import sprout.spi.Painter;
+import sprout.spi.Scene;
+
+/**
+ * Zeichnet mit Java2D in einem Swing-Fenster. Intern; Lernende brauchen diese Klasse nicht.
+ * Mit -Dsprout.headless=true öffnet sich kein Fenster (für automatische Tests).
+ */
+public final class Java2DBackend implements Backend {
+
+    private static final BufferedImage MEASURE = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+    private static final Map<String, Integer> KEY_CODES = new HashMap<>();
+    private int windows;
+
+    static {
+        String[][] named = {{"left", "37"}, {"right", "39"}, {"up", "38"}, {"down", "40"}, {"space", "32"},
+            {"enter", "10"}, {"escape", "27"}, {"backspace", "8"}, {"tab", "9"}, {"shift", "16"},
+            {"control", "17"}, {"alt", "18"}, {"delete", "127"}, {"home", "36"}, {"end", "35"}};
+        for (String[] n : named) {
+            KEY_CODES.put(n[0], Integer.parseInt(n[1]));
+        }
+    }
+
+    @Override
+    public void open(Scene scene) {
+        if (Boolean.getBoolean("sprout.headless") || GraphicsEnvironment.isHeadless()) {
+            return;
+        }
+        int offset = 30 * windows++;
+        Runnable create = () -> createWindow(scene, offset);
+        if (SwingUtilities.isEventDispatchThread()) {
+            create.run();
+        } else {
+            try {
+                SwingUtilities.invokeAndWait(create);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } catch (InvocationTargetException e) {
+                throw new IllegalStateException("Das Fenster konnte nicht geöffnet werden.", e.getCause());
+            }
+        }
+    }
+
+    private void createWindow(Scene scene, int offset) {
+        JFrame frame = new JFrame(scene.title());
+        View view = new View(scene);
+        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        frame.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent e) {
+                scene.closed();
+            }
+        });
+        frame.setLayout(new BorderLayout());
+        frame.add(view, BorderLayout.CENTER);
+        Toolbar bar = Boolean.parseBoolean(System.getProperty("sprout.tools", "true")) ? new Toolbar(scene, view) : null;
+        if (bar != null) {
+            frame.add(bar, BorderLayout.SOUTH);
+        }
+        frame.setResizable(false);
+        frame.pack();
+        frame.setLocationRelativeTo(null);
+        frame.setLocation(frame.getX() + offset, frame.getY() + offset);
+        frame.setVisible(true);
+        view.requestFocusInWindow();
+        new Timer(16, e -> {
+            view.repaint();
+            if (bar != null) {
+                bar.refresh();
+            }
+        }).start();
+    }
+
+    /** Die Bedienleiste unter der Welt: Takt anhalten, Einzelschritt, Zeitlupe, Inspektor. */
+    private static final class Toolbar extends JPanel {
+        private final Scene scene;
+        private final JButton run = new JButton("Anhalten");
+        private final JButton step = new JButton("Einzelschritt");
+        private final JToggleButton slow = new JToggleButton("Zeitlupe");
+        private final JToggleButton inspect = new JToggleButton("Inspektor");
+        private final JLabel status = new JLabel();
+
+        Toolbar(Scene scene, View view) {
+            super(new FlowLayout(FlowLayout.LEFT, 6, 3));
+            this.scene = scene;
+            setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, new Color(0xcfd8dc)));
+            for (AbstractButton b : new AbstractButton[] {run, step, slow, inspect}) {
+                b.setFocusable(false);
+                b.setFont(b.getFont().deriveFont(12f));
+                add(b);
+            }
+            status.setFont(status.getFont().deriveFont(Font.PLAIN, 12f));
+            status.setForeground(new Color(0x546e7a));
+            add(status);
+            run.addActionListener(e -> {
+                scene.setRunning(!scene.isRunning());
+                view.requestFocusInWindow();
+            });
+            step.addActionListener(e -> {
+                scene.step();
+                view.requestFocusInWindow();
+            });
+            slow.addActionListener(e -> {
+                scene.setSlowMotion(slow.isSelected());
+                view.requestFocusInWindow();
+            });
+            inspect.addActionListener(e -> {
+                view.setInspecting(inspect.isSelected());
+                view.requestFocusInWindow();
+            });
+            refresh();
+        }
+
+        /**
+         * Nie breiter als die Welt: Bei kleinen Welten bricht die Leiste in eine zweite Zeile um, statt das
+         * Fenster zu verbreitern (sonst bliebe neben der Zeichenfläche ein grauer Streifen).
+         */
+        @Override
+        public Dimension getPreferredSize() {
+            int maxW = scene.width();
+            FontMetrics fm = status.getFontMetrics(status.getFont());
+            int statusW = Math.max(fm.stringWidth("Takt läuft langsam"), fm.stringWidth("Takt angehalten")) + 4;
+            int x = 6;
+            int rowH = 0;
+            int h = 3;
+            for (java.awt.Component c : getComponents()) {
+                Dimension d = c.getPreferredSize();
+                int w = c == status ? statusW : d.width;
+                if (x + w + 6 > maxW && x > 6) {
+                    h += rowH + 3;
+                    x = 6;
+                    rowH = 0;
+                }
+                x += w + 6;
+                rowH = Math.max(rowH, d.height);
+            }
+            return new Dimension(maxW, h + rowH + 4);
+        }
+
+        void refresh() {
+            boolean ticker = scene.hasTicker();
+            boolean running = scene.isRunning();
+            run.setEnabled(ticker);
+            run.setText(running || !ticker ? "Anhalten" : "Weiter");
+            step.setEnabled(ticker && !running);
+            slow.setEnabled(ticker);
+            String text = !ticker ? "ohne Takt" : running ? (slow.isSelected() ? "Takt läuft langsam" : "Takt läuft") : "Takt angehalten";
+            if (!text.equals(status.getText())) {
+                status.setText(text);
+            }
+        }
+    }
+
+    /** Die Zeichenfläche im Fenster. */
+    private static final class View extends JPanel {
+        private final Scene scene;
+        private boolean inspecting;
+        private Object selected;
+
+        void setInspecting(boolean on) {
+            inspecting = on;
+            selected = null;
+        }
+
+        View(Scene scene) {
+            this.scene = scene;
+            setPreferredSize(new Dimension(scene.width(), scene.height()));
+            setFocusable(true);
+            setFocusTraversalKeysEnabled(false); // auch Tab als Taste melden
+            addKeyListener(new KeyAdapter() {
+                @Override
+                public void keyPressed(KeyEvent e) {
+                    String name = keyName(e);
+                    if (name != null) {
+                        scene.key(name, true);
+                    }
+                    if (e.getKeyCode() == KeyEvent.VK_V && (e.isControlDown() || e.isMetaDown())) {
+                        paste(scene);
+                    }
+                }
+
+                @Override
+                public void keyTyped(KeyEvent e) {
+                    char c = e.getKeyChar();
+                    if (c != KeyEvent.CHAR_UNDEFINED && !e.isControlDown() && !e.isMetaDown()) {
+                        scene.typed(c);
+                    }
+                }
+
+                @Override
+                public void keyReleased(KeyEvent e) {
+                    String name = keyName(e);
+                    if (name != null) {
+                        scene.key(name, false);
+                    }
+                }
+            });
+            MouseAdapter mouse = new MouseAdapter() {
+                @Override
+                public void mouseMoved(MouseEvent e) {
+                    scene.mouseMoved(e.getX(), e.getY());
+                }
+
+                @Override
+                public void mouseDragged(MouseEvent e) {
+                    scene.mouseMoved(e.getX(), e.getY());
+                }
+
+                @Override
+                public void mousePressed(MouseEvent e) {
+                    requestFocusInWindow();
+                    if (inspecting) {
+                        selected = scene.pick(e.getX(), e.getY());
+                        return;
+                    }
+                    scene.mouseMoved(e.getX(), e.getY());
+                    scene.mouseButton(true);
+                }
+
+                @Override
+                public void mouseReleased(MouseEvent e) {
+                    if (inspecting) {
+                        return;
+                    }
+                    scene.mouseMoved(e.getX(), e.getY());
+                    scene.mouseButton(false);
+                }
+            };
+            addMouseListener(mouse);
+            addMouseMotionListener(mouse);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            try {
+                render(scene, g2);
+                if (inspecting) {
+                    paintInspector(g2);
+                }
+            } finally {
+                g2.dispose();
+            }
+        }
+
+        private void paintInspector(Graphics2D g) {
+            List<String> lines;
+            synchronized (scene.lock()) {
+                scene.paintOutlines(new J2DPainter(g), selected);
+                lines = selected == null ? List.of() : scene.describe(selected);
+            }
+            if (lines.isEmpty()) {
+                selected = null;
+                lines = List.of("Inspektor: Figur anklicken");
+            }
+            g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
+            FontMetrics fm = g.getFontMetrics();
+            int w = 0;
+            for (String l : lines) {
+                w = Math.max(w, fm.stringWidth(l));
+            }
+            int lh = fm.getHeight();
+            int h = lh * lines.size() + 12;
+            g.setColor(new Color(255, 255, 255, 230));
+            g.fillRoundRect(8, 8, w + 20, h, 12, 12);
+            g.setColor(new Color(0xd81b60));
+            g.setStroke(new BasicStroke(1.5f));
+            g.drawRoundRect(8, 8, w + 20, h, 12, 12);
+            for (int i = 0; i < lines.size(); i++) {
+                g.setFont(new Font(Font.SANS_SERIF, i == 0 ? Font.BOLD : Font.PLAIN, 13));
+                g.setColor(new Color(0x263238));
+                g.drawString(lines.get(i), 18, 14 + fm.getAscent() + i * lh);
+            }
+        }
+    }
+
+    /** Strg+V: den Text aus der Zwischenablage Zeichen für Zeichen tippen (für Textfelder). */
+    private static void paste(Scene scene) {
+        try {
+            Object text = java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
+                .getData(java.awt.datatransfer.DataFlavor.stringFlavor);
+            if (text instanceof String str) {
+                for (char c : str.toCharArray()) {
+                    scene.typed(c == '\n' || c == '\r' ? ' ' : c);
+                }
+            }
+        } catch (Exception e) {
+            // keine Zwischenablage oder kein Text: nichts einfügen
+        }
+    }
+
+    static String keyName(KeyEvent e) {
+        int code = e.getKeyCode();
+        if (code >= KeyEvent.VK_A && code <= KeyEvent.VK_Z) {
+            return String.valueOf((char) ('a' + code - KeyEvent.VK_A));
+        }
+        if (code >= KeyEvent.VK_0 && code <= KeyEvent.VK_9) {
+            return String.valueOf((char) ('0' + code - KeyEvent.VK_0));
+        }
+        if (code >= KeyEvent.VK_NUMPAD0 && code <= KeyEvent.VK_NUMPAD9) {
+            return String.valueOf((char) ('0' + code - KeyEvent.VK_NUMPAD0));
+        }
+        for (Map.Entry<String, Integer> k : KEY_CODES.entrySet()) {
+            if (k.getValue() == code) {
+                return k.getKey();
+            }
+        }
+        return null;
+    }
+
+    static void render(Scene scene, Graphics2D g) {
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+        synchronized (scene.lock()) {
+            g.setColor(new Color(scene.background(), true));
+            g.fillRect(0, 0, scene.width(), scene.height());
+            scene.paint(new J2DPainter(g));
+        }
+    }
+
+    // ------------------------------------------------------------------
+
+    @Override
+    public double[] measureText(String text, double size) {
+        Graphics2D g = MEASURE.createGraphics();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            FontMetrics fm = g.getFontMetrics(font(size));
+            return new double[] {fm.getStringBounds(text, g).getWidth(), fm.getAscent() + fm.getDescent()};
+        } finally {
+            g.dispose();
+        }
+    }
+
+    private static Font font(double size) {
+        return new Font(Font.SANS_SERIF, Font.PLAIN, 12).deriveFont((float) size);
+    }
+
+    @Override
+    public ImageHandle loadImage(String path) {
+        if (path == null || path.isBlank()) {
+            throw new IllegalArgumentException("Es wurde kein Dateiname für das Bild angegeben.");
+        }
+        try {
+            BufferedImage img;
+            if (path.startsWith("sprout:")) {
+                img = readResource("/sprout/" + path.substring(7));
+            } else {
+                File f = new File(path);
+                if (f.isFile()) {
+                    img = ImageIO.read(f);
+                } else {
+                    img = readResource(path.startsWith("/") ? path : "/" + path);
+                    if (img == null) {
+                        throw new IllegalArgumentException("Die Bilddatei \"" + path + "\" wurde nicht gefunden. "
+                            + "Gesucht wurde hier: " + f.getAbsolutePath() + ". Liegt das Bild im Projektordner "
+                            + "und stimmt die Schreibweise (auch Groß- und Kleinschreibung)?");
+                    }
+                }
+            }
+            if (img == null) {
+                throw new IllegalArgumentException("\"" + path + "\" ist kein lesbares Bild. Erlaubt sind PNG, JPG und GIF.");
+            }
+            return new ImageHandle(img.getWidth(), img.getHeight(), img);
+        } catch (IOException e) {
+            throw new IllegalArgumentException("Das Bild \"" + path + "\" konnte nicht gelesen werden: " + e.getMessage(), e);
+        }
+    }
+
+    private static BufferedImage readResource(String name) throws IOException {
+        try (InputStream in = Java2DBackend.class.getResourceAsStream(name)) {
+            return in == null ? null : ImageIO.read(in);
+        }
+    }
+
+    @Override
+    public void snapshot(Scene scene, String path) {
+        BufferedImage img = new BufferedImage(scene.width(), scene.height(), BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = img.createGraphics();
+        try {
+            render(scene, g);
+        } finally {
+            g.dispose();
+        }
+        try {
+            File f = new File(path);
+            if (f.getParentFile() != null) {
+                f.getParentFile().mkdirs();
+            }
+            ImageIO.write(img, "png", f);
+        } catch (IOException e) {
+            throw new IllegalStateException("Das Bild konnte nicht gespeichert werden: " + path, e);
+        }
+    }
+
+    // ------------------------------------------------------------------
+
+    /** Übersetzt die Zeichenbefehle der Figuren in Java2D. */
+    private static final class J2DPainter implements Painter {
+        private final Graphics2D g;
+        private final Deque<AffineTransform> stack = new ArrayDeque<>();
+
+        J2DPainter(Graphics2D g) {
+            this.g = g;
+        }
+
+        @Override
+        public void push() {
+            stack.push(g.getTransform());
+        }
+
+        @Override
+        public void pop() {
+            g.setTransform(stack.pop());
+        }
+
+        @Override
+        public void transform(double x, double y, double rotationDegrees, double scale) {
+            g.translate(x, y);
+            if (rotationDegrees != 0) {
+                g.rotate(Math.toRadians(rotationDegrees));
+            }
+            if (scale != 1) {
+                g.scale(scale, scale);
+            }
+        }
+
+        @Override
+        public void fillEllipse(double rx, double ry, int argb) {
+            g.setColor(new Color(argb, true));
+            g.fill(new Ellipse2D.Double(-rx, -ry, 2 * rx, 2 * ry));
+        }
+
+        @Override
+        public void strokeEllipse(double rx, double ry, double width, int argb) {
+            g.setColor(new Color(argb, true));
+            g.setStroke(new BasicStroke((float) width));
+            g.draw(new Ellipse2D.Double(-rx, -ry, 2 * rx, 2 * ry));
+        }
+
+        @Override
+        public void fillPolygon(double[] xs, double[] ys, int argb) {
+            g.setColor(new Color(argb, true));
+            g.fill(path(xs, ys));
+        }
+
+        @Override
+        public void strokePolygon(double[] xs, double[] ys, double width, int argb) {
+            g.setColor(new Color(argb, true));
+            g.setStroke(new BasicStroke((float) width, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g.draw(path(xs, ys));
+        }
+
+        @Override
+        public void line(double x1, double y1, double x2, double y2, double width, int argb) {
+            g.setColor(new Color(argb, true));
+            g.setStroke(new BasicStroke((float) width, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g.draw(new Line2D.Double(x1, y1, x2, y2));
+        }
+
+        @Override
+        public void text(String text, double size, int argb) {
+            g.setColor(new Color(argb, true));
+            g.setFont(font(size));
+            FontMetrics fm = g.getFontMetrics();
+            double w = fm.getStringBounds(text, g).getWidth();
+            double h = fm.getAscent() + fm.getDescent();
+            g.drawString(text, (float) (-w / 2), (float) (-h / 2 + fm.getAscent()));
+        }
+
+        @Override
+        public void image(ImageHandle image) {
+            BufferedImage img = (BufferedImage) image.nativeImage();
+            g.drawImage(img, AffineTransform.getTranslateInstance(-img.getWidth() / 2.0, -img.getHeight() / 2.0), null);
+        }
+
+        private static Path2D path(double[] xs, double[] ys) {
+            Path2D.Double p = new Path2D.Double();
+            p.moveTo(xs[0], ys[0]);
+            for (int i = 1; i < xs.length; i++) {
+                p.lineTo(xs[i], ys[i]);
+            }
+            p.closePath();
+            return p;
+        }
+    }
+}

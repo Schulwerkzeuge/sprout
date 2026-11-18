@@ -1,0 +1,11 @@
+build/
+.gradle/
+*.class
+*.ctxt
+bluej.pkh
+/sprout.jar
+/doku/
+
+# Die Bibliothek für die BlueJ-Projekte baut ./gradlew schulpaket
+/bluej-projekt/+libs/
+/bluej-abitur/+libs/

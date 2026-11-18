@@ -1,0 +1,77 @@
+# Prüft jede Änderung auf Windows, macOS und Linux, mit der ältesten (17) und einer aktuellen Java-Version.
+# Beim Taggen einer Version (z. B. v0.2.0) entsteht zusätzlich ein Release mit dem fertigen Schulpaket.
+name: Prüfen
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests (${{ matrix.os }}, Java ${{ matrix.java }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        java: ['17', '21']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+      - name: Tests und Abgleich der Beispielklassen
+        run: ./gradlew check --no-daemon
+
+  beispiele:
+    name: Beispiele mit Java 25 übersetzen
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Bibliothek bauen
+        run: ./gradlew jar --no-daemon
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Beispiele (kompakte Quelldateien) und BlueJ-Projekte übersetzen
+        run: |
+          set -e
+          for datei in $(find beispiele -name '*.java' -not -path '*abitur*'); do
+            javac -encoding UTF-8 -d "$RUNNER_TEMP/beispiele" -cp build/libs/sprout.jar -sourcepath "$(dirname "$datei")" "$datei"
+          done
+          for projekt in bluej-projekt bluej-abitur; do
+            javac -encoding UTF-8 -d "$RUNNER_TEMP/$projekt" -cp build/libs/sprout.jar "$projekt"/*.java
+          done
+
+  schulpaket:
+    name: Schulpaket bauen
+    needs: [tests, beispiele]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Schulpaket und Dokumentation bauen
+        run: ./gradlew schulpaket javadoc --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sprout-schulpaket
+          path: build/distributions/sprout-schulpaket.zip
+      - name: Release zur Version
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/distributions/sprout-schulpaket.zip

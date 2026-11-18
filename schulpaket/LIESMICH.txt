@@ -1,0 +1,21 @@
+Sprout – Schulpaket
+
+1. Diesen Ordner in das eigene Home- oder Tauschverzeichnis kopieren (nicht vom USB-Stick starten,
+   nicht in das Installationsverzeichnis von BlueJ).
+2. BlueJ: Projekt → Projekt öffnen → Sprout-Projekt. Übersetzen.
+3. Rechtsklick auf Start → systempruefung(): Fenster, Takt, Maus und Tastatur werden geprüft.
+
+Sprout-Projekt   Stufe 1 und 2. Die Klasse Start enthält alle Vorführungen.
+Sprout-Abitur    Nachbau der NRW-Abiturklassen mit den Ansichten von Sprout; Vorführungen über die
+                 Klassen Vorfuehrung… → starten(). Der SQLite-Treiber liegt schon in +libs.
+
+Direkteingabe in BlueJ: zuerst  import sprout.*;  eingeben. Ein Objekt kommt auf die Objektleiste,
+indem man den Variablennamen ohne Semikolon eingibt und das kleine Objektsymbol hinüberzieht, oder
+über Werkzeuge → Klasse aus Bibliothek verwenden → sprout.Circle (Enter drücken, Konstruktor wählen).
+
+Für eigene Projekte: sprout.jar aus +libs in einen Unterordner +libs des eigenen Projekts legen.
+
+Sprout braucht Java 17 oder neuer; BlueJ 5.4 bringt Java 21 mit.
+
+Lizenz: Apache-Lizenz 2.0 (LIZENZ.txt). Der SQLite-Treiber stammt aus dem Projekt
+https://github.com/xerial/sqlite-jdbc und steht ebenfalls unter der Apache-Lizenz 2.0.

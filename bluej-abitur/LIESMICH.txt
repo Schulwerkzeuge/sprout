@@ -1,0 +1,18 @@
+Die Abiturklassen in diesem Projekt (Stack, Queue, List, BinaryTree, Graph, Vertex, Edge, DatabaseConnector,
+QueryResult, Server, Client, Connection) sind ein Nachbau der dokumentierten Schnittstelle zum Ausprobieren.
+Im Unterricht bitte durch die Originalklassen des Schulministeriums NRW ersetzen. Die Ansichten von Sprout
+funktionieren mit beiden, weil sie den Aufbau selbst erkennen bzw. (Netzwerk) nur mithören.
+
+Vorfuehrung.starten()            Stapel, Schlange, Liste und Binärbaum
+VorfuehrungGraph.starten()       Graph und Adjazenzmatrix (LK)
+VorfuehrungDatenbank.starten()   Abfrageergebnis und Fehlermeldung; braucht den SQLite-Treiber
+                                 sqlite-jdbc.jar in +libs (im Schulpaket schon enthalten; sonst von
+                                 https://github.com/xerial/sqlite-jdbc).
+                                 Jeder Lauf trägt eine weitere Ausleihe in mediathek.db ein.
+VorfuehrungNetz.starten()        Chat mit Mithörer (LK); nutzt die Ports 5000 und 5001
+VorfuehrungChatFenster.starten() Chat mit Oberfläche (Button, TextField, TextArea); Port 5000
+
+Hinweis zu den Originalklassen: DatabaseConnector (mit "import java.sql.*") und die Netzklasse Connection
+lassen sich nicht im selben Projekt übersetzen, weil die Abiturklasse Connection dort java.sql.Connection
+verdeckt. Entweder getrennte Projekte verwenden oder in DatabaseConnector "import java.sql.Connection;"
+ergänzen.

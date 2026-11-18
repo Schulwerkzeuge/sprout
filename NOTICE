@@ -1,0 +1,11 @@
+Sprout – didaktische Java-Bibliothek für den Informatikunterricht
+Copyright 2026 die Mitwirkenden am Projekt Sprout
+
+Dieses Produkt steht unter der Apache-Lizenz 2.0 (siehe LICENSE).
+
+Die Klassen in beispiele/abitur und bluej-abitur sind ein eigener Nachbau der dokumentierten Schnittstellen
+der Abiturklassen des Ministeriums für Schule und Bildung NRW zum Ausprobieren; sie enthalten keinen Code
+des Ministeriums.
+
+Das Schulpaket enthält zusätzlich den SQLite-Treiber sqlite-jdbc (https://github.com/xerial/sqlite-jdbc),
+ebenfalls unter der Apache-Lizenz 2.0.
