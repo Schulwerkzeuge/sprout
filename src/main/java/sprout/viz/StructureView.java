@@ -41,7 +41,8 @@ public abstract class StructureView extends Group implements Refreshable {
     static final String HEADER = "#bbdefb";
     static final String CURRENT = "#ffb74d";
     static final String POINTER = "#d81b60";
-    static final String MUTED = "#78909c";
+    /** Für Hinweise und Nebensachen; noch dunkel genug für gut lesbaren Text (Kontrast 5,4 : 1 auf Weiß). */
+    static final String MUTED = "#546e7a";
     static final String TITLE_COLOR = "#263238";
     static final String LABEL_COLOR = "#0d2a4a";
 

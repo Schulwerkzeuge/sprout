@@ -7,19 +7,28 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Insets;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
 
+import javax.swing.AbstractAction;
 import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JToggleButton;
+import javax.swing.KeyStroke;
 
 import sprout.spi.Scene;
 
 /**
  * Die Bedienleiste unter der Welt: Takt anhalten, Einzelschritt, Zeitlupe, Inspektor; daneben der Zustand des
  * Takts, die Größe der Welt und die Lage der Maus.
+ *
+ * <p>Die Knöpfe lassen sich auch mit F5 bis F8 bedienen. Mit der Tab-Taste kommt man nicht zu ihnen, weil die
+ * Welt Tab als gewöhnliche Taste meldet (z. B. für Spiele); die Funktionstasten kennt Sprout dagegen nicht als
+ * Tastennamen, sie kommen also nie einem Programm der Lernenden in die Quere.</p>
  */
 final class Toolbar extends JPanel {
 
@@ -64,6 +73,10 @@ final class Toolbar extends JPanel {
             button.setFont(button.getFont().deriveFont(FONT_SIZE));
             add(button);
         }
+        addShortcut(run, KeyEvent.VK_F5, "Takt anhalten oder fortsetzen");
+        addShortcut(step, KeyEvent.VK_F6, "Einen einzelnen Takt ausführen, während der Takt angehalten ist");
+        addShortcut(slow, KeyEvent.VK_F7, "Takt auf ein Sechstel verlangsamen");
+        addShortcut(inspect, KeyEvent.VK_F8, "Figur anklicken und ihre Attribute ansehen");
         // nach jedem Klick bekommt die Welt die Tastatur zurück
         run.addActionListener(e -> {
             scene.setRunning(!scene.isRunning());
@@ -81,6 +94,21 @@ final class Toolbar extends JPanel {
             view.setInspecting(inspect.isSelected());
             view.requestFocusInWindow();
         });
+    }
+
+    /** Die Funktionstaste wirkt im ganzen Fenster wie ein Klick auf den Knopf; der Tooltip nennt sie. */
+    private void addShortcut(AbstractButton button, int keyCode, String description) {
+        String name = button.getText();
+        getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(keyCode, 0), name);
+        getActionMap().put(name, new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                if (button.isEnabled()) {
+                    button.doClick();
+                }
+            }
+        });
+        button.setToolTipText(description + " (" + KeyEvent.getKeyText(keyCode) + ")");
     }
 
     private void addLabels() {

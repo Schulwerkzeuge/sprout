@@ -19,6 +19,12 @@ indem man den Variablennamen ohne Semikolon eingibt und das kleine Objektsymbol 
 
 Für eigene Projekte: sprout.jar aus +libs in einen Unterordner +libs des eigenen Projekts legen.
 
+Neue Fassung: BlueJ schließen, die neue sprout.jar über die alte in +libs kopieren (in jedem Projekt),
+BlueJ öffnen, übersetzen. Start → systempruefung() zeigt, welche Fassung im Projekt steckt.
+Was sich geändert hat, steht in AENDERUNGEN.md.
+
+Bedienleiste unter der Welt: F5 Anhalten/Weiter, F6 Einzelschritt, F7 Zeitlupe, F8 Inspektor.
+
 Sprout braucht Java 17 oder neuer; BlueJ 5.4 bringt Java 21 mit.
 
 Lizenz: Apache-Lizenz 2.0 (LIZENZ.txt). Der SQLite-Treiber stammt aus dem Projekt

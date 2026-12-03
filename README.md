@@ -3,7 +3,7 @@
 Eine didaktische Java-Bibliothek für den Informatikunterricht in der Sekundarstufe II (NRW),
 von den ersten Objekten in der EF bis zu den Abiturklassen in der Q-Phase.
 
-**Stand:** Version 0.1, erste Erprobung im Unterricht. Fertig sind Stufe 1 und 2 (Objekte benutzen,
+**Stand:** Version 0.2, erste Erprobung im Unterricht. Was sich geändert hat, steht in [CHANGELOG.md](CHANGELOG.md). Fertig sind Stufe 1 und 2 (Objekte benutzen,
 eigene Klassen, Takt, Ereignisse, Bedienelemente) und die Ansichten für die Abiturklassen der Q-Phase
 (Stapel, Schlange, Liste, Binärbaum, Graph, Datenbank, Netzwerk). 3D folgt.
 
@@ -53,6 +53,18 @@ Im Rechtsklick-Menü stehen nur Aufträge, die man selbst aufrufen soll: `update
 `onKey()` sind in `Shape` `protected`, weil die Welt sie aufruft. Eigene Klassen überschreiben sie mit
 `public void update()` usw.; dann erscheinen sie im Menü der eigenen Klasse. Farben stehen im Inspektor als
 Text, so wie sie angegeben wurden (`color = "orange"`, nach `setColor(255, 140, 0)` `"rgb(255, 140, 0)"`).
+
+### Neue Sprout-Fassung ins eigene Projekt holen
+
+Die Bibliothek steckt in jedem Projekt als Datei `+libs/sprout.jar`. Für eine neue Fassung:
+
+1. BlueJ schließen (BlueJ lädt `+libs` nur beim Start).
+2. Die neue `sprout.jar` aus dem Schulpaket über die alte kopieren, in jedem Projekt, das sie nutzt.
+3. BlueJ öffnen, links auf „Übersetzen“ klicken, dann `Start` → `systempruefung()`.
+   Im Fenster steht die Fassung, z. B. „Java 25 · Sprout 0.2.0 läuft“.
+
+Eigene Klassen und Projekte bleiben dabei unverändert. Was sich zwischen den Fassungen geändert hat,
+steht in [CHANGELOG.md](CHANGELOG.md); bisher funktionieren alte Programme mit jeder neuen Fassung.
 
 ## Die Klassen
 
@@ -115,6 +127,10 @@ nach einem Klick auf eine Figur ihre Klasse, Lage und alle eigenen Attribute –
 Programm läuft. Rechts stehen die Größe der Welt und die Lage der Maus in der Welt, z. B. „Maus (312|145)“,
 so wie `Mouse.getX()` und `Mouse.getY()` sie liefern; damit lassen sich Koordinaten für das eigene
 Programm einfach ablesen. Mit `-Dsprout.tools=false` lässt sich die Leiste ausblenden.
+
+Die Knöpfe gehen auch über die Tastatur: **F5** Anhalten/Weiter, **F6** Einzelschritt, **F7** Zeitlupe,
+**F8** Inspektor. Die Funktionstasten kommen nie bei `onKey` oder `Keyboard` an; Programme der Lernenden
+merken davon also nichts. (Mit Tab erreicht man die Knöpfe nicht, weil die Welt Tab als Taste meldet.)
 
 Das Fenster lässt sich beliebig groß ziehen und unter Windows neben BlueJ kacheln. Die Welt wird dann
 passend vergrößert oder verkleinert, ohne verzerrt zu werden; die Leiste zeigt den Maßstab, z. B.
@@ -217,6 +233,11 @@ Sprachen oder `telnet`. Über jedem Client steht, unter welchem Port ihn der Ser
 `processMessage(ip, port, …)`). Mit `setHolding(true)` warten Nachrichten, bis man auf ihren Pfeil klickt
 (oder `release(n)` aufruft); so lässt sich die Reihenfolge vertauschen und zeigen, was ein Protokoll dann
 tut. Das Diagramm zeigt die Nachrichten in der Reihenfolge ihrer Zustellung.
+
+Wie jeder Server nimmt der Mithörer Verbindungen aus dem ganzen Netz an, nicht nur vom eigenen Rechner. So
+können sich im Unterricht auch Clients auf anderen Schülerrechnern verbinden. Umgekehrt heißt das: Wer im
+Schulnetz die Portnummer kennt, kann mitmachen, und alles läuft unverschlüsselt. Also keine echten
+Passwörter oder persönlichen Daten durch Übungsprotokolle schicken.
 
 ### Beispiele im Abiturstil
 

@@ -34,7 +34,6 @@ public class GraphView extends StructureView {
     private static final String FRAME_COLOR = "#eceff1";
     private static final String MATRIX_GRID = "#90a4ae";
     private static final String MATRIX_MARKED = "#ffe0b2";
-    private static final String MATRIX_NO_EDGE_TEXT = "#b0bec5";
 
     // Größe der Fläche
     private static final double WORLD_MARGIN = 40;
@@ -512,7 +511,7 @@ public class GraphView extends StructureView {
                 } else {
                     content = weighted && row != column ? "–" : "0";
                 }
-                text(x, y, content, textSize, hasEdge ? LABEL_COLOR : MATRIX_NO_EDGE_TEXT);
+                text(x, y, content, textSize, hasEdge ? LABEL_COLOR : MUTED);
             }
         }
     }

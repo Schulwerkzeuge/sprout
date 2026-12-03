@@ -33,6 +33,10 @@ import sprout.spi.Refreshable;
  * <p>Mit {@link #setHolding(boolean)} werden Nachrichten angehalten, bis man auf die Ansicht klickt (oder
  * {@link #releaseNext()} aufruft). So lässt sich z. B. zeigen, was passiert, wenn zwei Nachrichten in
  * anderer Reihenfolge ankommen als erwartet.</p>
+ *
+ * <p>Der Mithörer nimmt wie jeder Server Verbindungen aus dem ganzen Netz an, damit sich auch Clients auf
+ * anderen Rechnern verbinden können. Alles läuft unverschlüsselt: keine echten Passwörter oder persönlichen
+ * Daten schicken.</p>
  */
 public class NetworkView extends Group implements Refreshable {
 
@@ -45,7 +49,7 @@ public class NetworkView extends Group implements Refreshable {
     private static final String CLIENT_FILL = "#e3f2fd";
     private static final String SERVER_COLOR = "#2e7d32";
     private static final String SERVER_FILL = "#e8f5e9";
-    private static final String MUTED = "#78909c";
+    private static final String MUTED = StructureView.MUTED;
     private static final String WAITING_COLOR = "#ef6c00";
     private static final String TITLE_COLOR = "#263238";
     private static final String FRAME_COLOR = "#eceff1";

@@ -32,9 +32,22 @@ public final class InputTest {
         robot.keyRelease(KeyEvent.VK_A);
         Thread.sleep(200);
         String last = Keyboard.getLastKey();
+        // F5 wirkt wie der Knopf „Anhalten“/„Weiter“ und ist für das Programm keine Taste
+        w.start();
+        Thread.sleep(200);
+        robot.keyPress(KeyEvent.VK_F5);
+        robot.keyRelease(KeyEvent.VK_F5);
+        Thread.sleep(300);
+        boolean stoppedByF5 = !w.isRunning();
+        robot.keyPress(KeyEvent.VK_F5);
+        robot.keyRelease(KeyEvent.VK_F5);
+        Thread.sleep(300);
+        boolean resumedByF5 = w.isRunning();
+        boolean f5Hidden = Keyboard.getLastKey().isEmpty(); // getLastKey() hat "a" oben schon abgeholt
         System.out.println("Klick erkannt: " + clicked + ", Maus auf Rechteck: " + onShape
-            + ", Rechteck bewegt bis x=" + r.getX() + ", letzte Taste: \"" + last + "\"");
-        boolean ok = clicked && onShape && r.getX() > 450 && last.equals("a");
+            + ", Rechteck bewegt bis x=" + r.getX() + ", letzte Taste: \"" + last + "\""
+            + ", F5 hält an: " + stoppedByF5 + ", F5 setzt fort: " + resumedByF5 + ", F5 unsichtbar: " + f5Hidden);
+        boolean ok = clicked && onShape && r.getX() > 450 && last.equals("a") && stoppedByF5 && resumedByF5 && f5Hidden;
         System.out.println(ok ? "EINGABE OK" : "EINGABE FEHLER");
         System.exit(ok ? 0 : 1);
     }

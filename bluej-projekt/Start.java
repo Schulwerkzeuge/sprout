@@ -14,8 +14,9 @@ public class Start {
      */
     public static void systempruefung() {
         String java = System.getProperty("java.version");
+        String sprout = World.class.getPackage().getImplementationVersion(); // steht in sprout.jar
         World welt = new World(560, 300);
-        Text info = new Text(280, 30, "Java " + java + " · Sprout läuft");
+        Text info = new Text(280, 30, "Java " + java + " · Sprout " + sprout + " läuft");
         info.setSize(18);
         Ball ball = new Ball(60, 110, 4, 0);
         ball.setColor("tomato");

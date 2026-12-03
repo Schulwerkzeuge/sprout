@@ -11,7 +11,7 @@ plugins {
 }
 
 group = 'org.sproutjava'
-version = '0.1.0'
+version = '0.2.0'
 
 java {
     sourceCompatibility = JavaVersion.VERSION_17
@@ -53,6 +53,10 @@ sourceSets {
 
 tasks.named('jar') {
     archiveFileName = 'sprout.jar'
+    // die Fassung steht in der Jar; Start.systempruefung() zeigt sie an
+    manifest {
+        attributes('Implementation-Title': 'Sprout', 'Implementation-Version': project.version)
+    }
 }
 
 // Eigene Tests ohne Testbibliothek: sprout.Tests mit main()
@@ -147,6 +151,7 @@ tasks.register('schulpaket', Zip) {
         from(tasks.named('klassendoku')) { include 'Sprout-Klassen.html' }
         into('Javadoc') { from tasks.named('javadoc') }
         from(file('LICENSE')) { rename { 'LIZENZ.txt' } }
+        from(file('CHANGELOG.md')) { rename { 'AENDERUNGEN.md' } }
         into('Sprout-Projekt') {
             from('bluej-projekt') { exclude '+libs/**' }
             into('+libs') { from tasks.named('jar') }
