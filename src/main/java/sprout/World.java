@@ -5,7 +5,6 @@ import java.util.List;
 
 import sprout.spi.Backend;
 import sprout.spi.Painter;
-import sprout.spi.Scene;
 
 /**
  * Die Welt ist die Zeichenfläche, auf der alle Figuren liegen. Der Ursprung (0|0) ist oben links,
@@ -64,7 +63,8 @@ public class World {
     private long tick;
     private boolean started;
     private volatile boolean slowMotion;
-    private final List<Object[]> events = new ArrayList<>();
+    /** Klicks und Tasten, die auf ihre Zustellung warten. */
+    private final List<Input> events = new ArrayList<>();
     private Shape updating;
     /** Mit der Bedienleiste angehalten: Ereignisse warten bis „Weiter“ oder „Einzelschritt“. */
     private volatile boolean heldByToolbar;
@@ -97,7 +97,7 @@ public class World {
         synchronized (LOCK) {
             active = this;
         }
-        backend().open(new SceneView());
+        backend().open(new WorldScene(this));
     }
 
     // ------------------------------------------------------------------
@@ -273,26 +273,26 @@ public class World {
 
     /** Für Tests: zeichnet die Welt in eine PNG-Datei. */
     void snapshot(String path) {
-        backend().snapshot(new SceneView(), path);
+        backend().snapshot(new WorldScene(this), path);
     }
 
     /** Für Tests: meldet einen Klick bzw. Tastendruck, als käme er vom Fenster. */
     void queueClick(double x, double y) {
-        queue(new Object[] {"click", x, y});
+        queue(new Input.Click(x, y));
     }
 
     void queueKey(String key) {
-        queue(new Object[] {"key", key});
+        queue(new Input.Key(key));
     }
 
     void queueTyped(char character) {
-        queue(new Object[] {"typed", character});
+        queue(new Input.Typed(character));
     }
 
-    private void queue(Object[] e) {
+    private void queue(Input input) {
         synchronized (events) {
             if (events.size() < MAX_WAITING_EVENTS) {
-                events.add(e);
+                events.add(input);
             }
             if (eventThread == null) {
                 eventThread = new EventThread();
@@ -302,10 +302,57 @@ public class World {
         }
     }
 
+    // ------------------------------------------------------------------
+    // Für Fenster und Bedienleiste (siehe WorldScene)
+
     /** Wie „Anhalten“ in der Bedienleiste: Takt aus, Klicks und Tasten warten bis start() oder step(). */
     void holdByToolbar() {
         heldByToolbar = true;
         stop();
+    }
+
+    /** „Einzelschritt“: ein Takt in einem eigenen Thread, nicht im Zeichen-Thread des Fensters. */
+    void singleStep() {
+        // hält ein Debugger in update() an, soll das Fenster weiterzeichnen
+        synchronized (stepGuard) {
+            if (running || stepping) {
+                return;
+            }
+            stepping = true;
+        }
+        new SingleStep().start();
+    }
+
+    /** Ob start() schon einmal aufgerufen wurde; ohne Takt sind die Knöpfe der Bedienleiste aus. */
+    boolean hasTicker() {
+        return started;
+    }
+
+    void setSlowMotion(boolean slow) {
+        slowMotion = slow;
+    }
+
+    /** Ob ein Textfeld dieser Welt gerade die Tastatur hat. */
+    boolean hasTypingFocus() {
+        synchronized (LOCK) {
+            return focus != null && focus.getWorldRaw() == this;
+        }
+    }
+
+    int backgroundArgb() {
+        return Colors.value(background) | Colors.OPAQUE; // "none" ergibt Schwarz
+    }
+
+    /** Das Fenster wurde geschlossen, von Hand oder von BlueJ beim Übersetzen. */
+    void windowClosed() {
+        running = false;
+        closed = true;
+        synchronized (LOCK) {
+            if (active == this) {
+                active = null; // die nächste Figur öffnet eine neue Welt mit neuem Fenster
+            }
+        }
+        wakeEvents();
     }
 
     private void wakeEvents() {
@@ -361,117 +408,18 @@ public class World {
         }
     }
 
-    /** Welchen Auftrag eine Figur bekommt. */
-    private enum Message { UPDATE, CLICK, KEY, FIELD_CLICK, FIELD_KEY, FIELD_TYPED }
-
-    /**
-     * Eine vorgemerkte Zustellung: welche Figur (receiver) welchen Auftrag (message) bekommt. Je nach
-     * Auftrag ist der Tastenname, das getippte Zeichen oder der Klickort belegt.
-     */
-    private static final class Delivery {
-        final Message message;
-        final Shape receiver;
-        String key;
-        char character;
-        double clickX;
-        double clickY;
-
-        Delivery(Message message, Shape receiver) {
-            this.message = message;
-            this.receiver = receiver;
-        }
-
-        static Delivery key(Message message, Shape receiver, String key) {
-            Delivery delivery = new Delivery(message, receiver);
-            delivery.key = key;
-            return delivery;
-        }
-
-        static Delivery typed(TextField receiver, char character) {
-            Delivery delivery = new Delivery(Message.FIELD_TYPED, receiver);
-            delivery.character = character;
-            return delivery;
-        }
-
-        static Delivery fieldClick(TextField receiver, double x, double y) {
-            Delivery delivery = new Delivery(Message.FIELD_CLICK, receiver);
-            delivery.clickX = x;
-            delivery.clickY = y;
-            return delivery;
-        }
-    }
-
     /** Wählt unter der Sperre aus, wer welches Ereignis bekommt; ausgeführt wird danach ohne Sperre. */
     private List<Delivery> collectEvents() {
-        List<Object[]> pending;
+        List<Input> pending;
         synchronized (events) {
             pending = new ArrayList<>(events);
             events.clear();
         }
         List<Delivery> deliveries = new ArrayList<>();
         synchronized (LOCK) {
-            for (Object[] e : pending) {
-                switch ((String) e[0]) {
-                    case "click" -> click((Double) e[1], (Double) e[2], deliveries);
-                    case "key" -> key((String) e[1], deliveries);
-                    default -> typed((Character) e[1], deliveries);
-                }
-            }
+            Delivery.collect(this, pending, deliveries);
         }
         return deliveries;
-    }
-
-    /**
-     * Ein Klick geht an die innerste Figur unter der Maus, die onClick() überschreibt, sonst an ihre Gruppe
-     * usw. So bekommt ein Knopf in einer Gruppe seinen Klick, und eine Ampel aus einfachen Kreisen den ihren.
-     * Ein Klick auf ein Textfeld gibt ihm die Tastatur, ein Klick daneben nimmt sie ihm wieder.
-     */
-    private void click(double x, double y, List<Delivery> deliveries) {
-        Shape hit = innermostAt(x, y);
-        TextField field = null;
-        for (Shape shape = hit; shape != null; shape = shape.parent()) {
-            if (shape instanceof TextField textField) {
-                field = textField;
-                break;
-            }
-        }
-        if (field != focus) {
-            setFocus(field);
-        }
-        if (field != null) {
-            deliveries.add(Delivery.fieldClick(field, x, y));
-        }
-        for (Shape shape = hit; shape != null; shape = shape.parent()) {
-            if (shape instanceof Button b && !b.isEnabled()) {
-                return; // ausgeschalteter Knopf: kein Klick, auch nicht für die Gruppe
-            }
-            if (overridesOnClick(shape.getClass())) {
-                if (!shape.isConstructing()) {
-                    deliveries.add(new Delivery(Message.CLICK, shape));
-                }
-                return;
-            }
-        }
-    }
-
-    /** Tasten gehen an das Textfeld mit der Tastatur, sonst an alle Figuren. */
-    private void key(String name, List<Delivery> deliveries) {
-        if (focus != null && focus.getWorldRaw() == this && focus.isVisibleRaw()) {
-            deliveries.add(Delivery.key(Message.FIELD_KEY, focus, name));
-            deliveries.add(Delivery.key(Message.KEY, focus, name));
-            return;
-        }
-        for (Shape shape : allShapes()) {
-            if (!shape.isConstructing()) {
-                deliveries.add(Delivery.key(Message.KEY, shape, name));
-            }
-        }
-    }
-
-    private void typed(char character, List<Delivery> deliveries) {
-        if (focus != null && focus.getWorldRaw() == this) {
-            deliveries.add(Delivery.typed(focus, character));
-        }
     }
 
     /** Intern: gibt einem Textfeld die Tastatur (oder niemandem bei null). Unter LOCK aufrufen. */
@@ -488,25 +436,6 @@ public class World {
 
     TextField focusRaw() {
         return focus;
-    }
-
-    private static final java.util.Map<Class<?>, Boolean> OVERRIDES = new java.util.concurrent.ConcurrentHashMap<>();
-
-    private static boolean overridesOnClick(Class<?> k) {
-        return OVERRIDES.computeIfAbsent(k, World::declaresOnClick);
-    }
-
-    /** onClick ist in Shape protected; eine Unterklasse darf es public oder protected überschreiben. */
-    private static boolean declaresOnClick(Class<?> shapeClass) {
-        for (Class<?> k = shapeClass; k != null && k != Shape.class; k = k.getSuperclass()) {
-            try {
-                k.getDeclaredMethod("onClick");
-                return true;
-            } catch (NoSuchMethodException e) {
-                // weiter in der Oberklasse suchen
-            }
-        }
-        return false;
     }
 
     /**
@@ -527,7 +456,7 @@ public class World {
                     if (shape.getWorldRaw() != this || shape.addedAtTick() >= tick - 1) {
                         continue;
                     }
-                    deliveries.add(new Delivery(Message.UPDATE, shape));
+                    deliveries.add(Delivery.update(shape));
                 }
             }
             for (Delivery delivery : deliveries) {
@@ -655,7 +584,8 @@ public class World {
         }
     }
 
-    private void paint(Painter painter) {
+    /** Zeichnet die Linien der Stifte und darüber alle Figuren. Unter LOCK aufrufen. */
+    void paint(Painter painter) {
         for (Shape shape : allShapes()) {
             if (shape instanceof sprout.spi.Refreshable refreshable) {
                 try {
@@ -671,148 +601,6 @@ public class World {
         }
         for (Shape shape : shapes) {
             shape.paintTree(painter);
-        }
-    }
-
-    /** Die Sicht der Zeichentechnik auf diese Welt. */
-    final class SceneView implements Scene {
-        private double mouseX;
-        private double mouseY;
-
-        @Override
-        public int width() {
-            return width;
-        }
-
-        @Override
-        public int height() {
-            return height;
-        }
-
-        @Override
-        public String title() {
-            return "Sprout";
-        }
-
-        @Override
-        public int background() {
-            return Colors.value(background) | Colors.OPAQUE; // "none" ergibt Schwarz wie bisher
-        }
-
-        @Override
-        public void paint(Painter painter) {
-            World.this.paint(painter);
-        }
-
-        @Override
-        public Object lock() {
-            return LOCK;
-        }
-
-        @Override
-        public void key(String name, boolean down) {
-            // Hat ein Textfeld die Tastatur, sieht der Rest des Programms die Taste nicht (Loslassen schon)
-            boolean typing;
-            synchronized (LOCK) {
-                typing = focus != null && focus.getWorldRaw() == World.this;
-            }
-            if (!typing || !down) {
-                Keyboard.key(name, down);
-            }
-            if (down) {
-                queueKey(name);
-            }
-        }
-
-        @Override
-        public void typed(char character) {
-            if (!Character.isISOControl(character)) {
-                queueTyped(character);
-            }
-        }
-
-        @Override
-        public void mouseMoved(double x, double y) {
-            mouseX = x;
-            mouseY = y;
-            Mouse.moved(World.this, x, y);
-        }
-
-        @Override
-        public void mouseButton(boolean down) {
-            boolean wasPressed = Mouse.isPressed();
-            Mouse.button(World.this, down);
-            if (wasPressed && !down) {
-                queueClick(mouseX, mouseY);
-            }
-        }
-
-        @Override
-        public void closed() {
-            running = false;
-            closed = true;
-            synchronized (LOCK) {
-                if (active == World.this) {
-                    active = null; // die nächste Figur öffnet eine neue Welt mit neuem Fenster
-                }
-            }
-            wakeEvents();
-        }
-
-        @Override
-        public boolean hasTicker() {
-            return started;
-        }
-
-        @Override
-        public boolean isRunning() {
-            return running;
-        }
-
-        @Override
-        public void setRunning(boolean run) {
-            if (run) {
-                start();
-            } else {
-                // von der Bedienleiste angehalten: auch Klicks und Tasten warten
-                holdByToolbar();
-            }
-        }
-
-        @Override
-        public void step() {
-            // nicht im Zeichen-Thread: hält ein Debugger in update() an, soll das Fenster weiterzeichnen
-            synchronized (stepGuard) {
-                if (running || stepping) {
-                    return;
-                }
-                stepping = true;
-            }
-            new SingleStep().start();
-        }
-
-        @Override
-        public void setSlowMotion(boolean slow) {
-            slowMotion = slow;
-        }
-
-        @Override
-        public Object pick(double x, double y) {
-            synchronized (LOCK) {
-                return topmostAt(x, y);
-            }
-        }
-
-        @Override
-        public List<String> describe(Object picked) {
-            synchronized (LOCK) {
-                return Inspector.describe((Shape) picked, World.this);
-            }
-        }
-
-        @Override
-        public void paintOutlines(Painter painter, Object selected) {
-            Inspector.paintOutlines(World.this, painter, (Shape) selected);
         }
     }
 }

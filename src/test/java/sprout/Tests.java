@@ -259,7 +259,7 @@ public final class Tests {
             check(t.update.equals("Stapelschau.update < World.deliver < World.step < World$Ticker.run"), "Takt: " + t.update);
             t.update = null;
             w.holdByToolbar();
-            w.new SceneView().step();
+            new WorldScene(w).step();
             waitFor(() -> t.update != null);
             check(t.update.equals("Stapelschau.update < World.deliver < World.step < World$SingleStep.run"), "Einzelschritt: " + t.update);
             w.start();
@@ -300,7 +300,7 @@ public final class Tests {
             Circle vorher = new Circle();
             check(vorher.getWorld() == alt, "Figur in der alten Welt");
             alt.start();
-            alt.new SceneView().closed();
+            new WorldScene(alt).closed();
             check(!alt.isRunning(), "Takt der geschlossenen Welt läuft noch");
             Circle nachher = new Circle();
             World neu = nachher.getWorld();

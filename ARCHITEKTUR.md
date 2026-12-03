@@ -27,7 +27,7 @@ Auf zwei Dinge achten:
 - Eine Figur ist erst „fertig“, wenn der Konstruktor der Bibliotheksklasse am Ende `ready()` aufruft.
   Vorher wird sie weder gezeichnet noch getroffen noch vom Takt erfasst.
 
-### 2. Die Welt: `World.java`
+### 2. Die Welt: `World.java`, `Delivery.java`, `Input.java`, `WorldScene.java`
 
 Die Welt verwaltet die Figuren, den Takt und die Ereignisse. Lesenswert in dieser Reihenfolge:
 
@@ -36,9 +36,9 @@ Die Welt verwaltet die Figuren, den Takt und die Ereignisse. Lesenswert in diese
 | `start()`, `stop()` | Takt an und aus |
 | `step()` | ein Takt: zuerst die Ereignisse, dann `update()` bei allen Figuren |
 | `deliver(...)` | die einzige Stelle, an der die Welt Methoden der Lernenden aufruft |
-| `click(...)`, `key(...)` | wer einen Klick oder eine Taste bekommt |
+| `Delivery.collect(...)` | wer einen Klick oder eine Taste bekommt (Eingaben warten als `Input` in einer Liste) |
 | `Ticker`, `EventThread`, `SingleStep` | die drei Threads, in denen Code der Lernenden läuft |
-| `SceneView` | was das Fenster von der Welt sieht: Figuren zum Zeichnen, Maus, Tasten, Bedienleiste |
+| `WorldScene` | was das Fenster von der Welt sieht: Figuren zum Zeichnen, Maus, Tasten, Bedienleiste |
 
 ### 3. Threads und Sperren
 
