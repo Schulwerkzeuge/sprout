@@ -25,6 +25,9 @@ Wie man eine neue Fassung ins eigene BlueJ-Projekt holt, steht in der README unt
   Adjazenzmatrix) sind dunkler und erfüllen jetzt die übliche Kontrastempfehlung (4,5 : 1).
 - **Klassenübersicht:** Das Schulpaket enthält `Sprout-Klassen.html` mit allen Klassen, getrennt nach
   Konstruktoren, Aufträgen, Anfragen und Methoden zum Überschreiben, dazu die vollständige Javadoc.
+- **Weniger Rechenzeit:** Das Fenster zeichnet nur noch neu, wenn sich etwas geändert hat. Ein ruhendes
+  Bild wie in Stufe 1 braucht etwa ein Drittel der bisherigen Rechenzeit, schont also Akku und Lüfter
+  der Schulgeräte. Programme mit Takt warten kaum noch auf das Zeichnen.
 - **Fassung sichtbar:** `Start.systempruefung()` zeigt, welche Sprout-Fassung im Projekt steckt.
 
 ### Im Quelltext

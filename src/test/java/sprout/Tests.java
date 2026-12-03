@@ -425,6 +425,21 @@ public final class Tests {
             v.mark(0, 3);
             expect(() -> v.highlight(4), "außerhalb des Feldes");
         });
+        test("Fenster: unverändertes Bild wird erkannt, jede Änderung auch", () -> {
+            World w = new World(400, 300);
+            Circle c = new Circle(100, 100, 20);
+            Text t = new Text(200, 50, "Hallo");
+            Triangle tri = new Triangle(300, 200, 40, 40);
+            WorldScene scene = new WorldScene(w);
+            check(sprout.java2d.RecordingProbe.unchangedIsSame(scene), "ohne Änderung gleich");
+            check(sprout.java2d.RecordingProbe.noticesChange(scene, () -> c.moveBy(0.001, 0)), "kleinste Verschiebung");
+            check(sprout.java2d.RecordingProbe.noticesChange(scene, () -> c.setColor("red")), "Farbe");
+            check(sprout.java2d.RecordingProbe.noticesChange(scene, () -> t.setText("Hallo!")), "Text");
+            check(sprout.java2d.RecordingProbe.noticesChange(scene, () -> tri.turnLeft(1)), "Drehung");
+            check(sprout.java2d.RecordingProbe.noticesChange(scene, () -> w.setBackground("black")), "Hintergrund");
+            check(sprout.java2d.RecordingProbe.noticesChange(scene, () -> new Line(0, 0, 10, 10)), "neue Figur");
+            check(sprout.java2d.RecordingProbe.noticesChange(scene, () -> tri.setVisible(false)), "unsichtbar");
+        });
         test("clear() leert die Welt", () -> {
             World w = new World();
             Circle c = new Circle();

@@ -30,6 +30,8 @@ import sprout.spi.Scene;
  *   <li>{@code WorldView}: die Zeichenfläche, nimmt Maus und Tastatur entgegen</li>
  *   <li>{@code Toolbar}: die Bedienleiste unter der Welt</li>
  *   <li>{@code Keys}: Tastennamen und Einfügen aus der Zwischenablage</li>
+ *   <li>{@code Recording}: zeichnet die Befehle eines Bildes auf, damit unveränderte Bilder nicht neu
+ *       gezeichnet werden müssen</li>
  *   <li>{@code Java2DPainter}: übersetzt die Zeichenbefehle der Figuren in Java2D</li>
  * </ul>
  */
@@ -64,18 +66,23 @@ public final class Java2DBackend implements Backend {
         }
     }
 
-    /** Zeichnet Hintergrund und alle Figuren; für das Fenster und für Bildschirmfotos. */
+    /** Zeichnet Hintergrund und alle Figuren, z. B. für Bildschirmfotos. */
     static void render(Scene scene, Graphics2D g) {
+        Recording recording = new Recording();
+        recording.record(scene);
+        render(recording, scene.width(), scene.height(), g);
+    }
+
+    /** Zeichnet ein aufgezeichnetes Bild der Welt; für das Fenster und für Bildschirmfotos derselbe Weg. */
+    static void render(Recording recording, int width, int height, Graphics2D g) {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
         g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
-        synchronized (scene.lock()) {
-            g.setColor(new Color(scene.background(), true));
-            g.fillRect(0, 0, scene.width(), scene.height());
-            scene.paint(new Java2DPainter(g));
-        }
+        g.setColor(new Color(recording.background(), true));
+        g.fillRect(0, 0, width, height);
+        recording.replay(new Java2DPainter(g));
     }
 
     // ------------------------------------------------------------------ Text

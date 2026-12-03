@@ -51,6 +51,9 @@ final class WorldView extends JPanel implements KeyListener, MouseListener, Mous
     /** Letzte Mausposition in Weltkoordinaten; NaN, wenn die Maus nicht über der Zeichenfläche ist. */
     private volatile double mouseWorldX = Double.NaN;
     private volatile double mouseWorldY = Double.NaN;
+    /** Was gerade zu sehen ist, und eine zweite Aufzeichnung zum Vergleichen (werden abwechselnd benutzt). */
+    private Recording shown;
+    private Recording next = new Recording();
 
     WorldView(Scene scene) {
         this.scene = scene;
@@ -65,6 +68,22 @@ final class WorldView extends JPanel implements KeyListener, MouseListener, Mous
     void setInspecting(boolean on) {
         inspecting = on;
         selected = null;
+        repaint();
+    }
+
+    /**
+     * Für jeden Takt des Fensters (im Swing-Thread): zeichnet die Welt auf und lässt nur neu zeichnen, wenn
+     * sich etwas geändert hat. Mit eingeschaltetem Inspektor wird immer neu gezeichnet, weil er die Attribute
+     * der ausgewählten Figur laufend zeigt.
+     */
+    void nextFrame() {
+        next.record(scene);
+        if (inspecting || !next.sameAs(shown)) {
+            Recording previous = shown;
+            shown = next;
+            next = previous != null ? previous : new Recording();
+            repaint();
+        }
     }
 
     // ------------------------------------------------------------------ Tastatur
@@ -197,7 +216,12 @@ final class WorldView extends JPanel implements KeyListener, MouseListener, Mous
                 world.translate(offsetX, offsetY);
                 world.scale(scale, scale);
                 world.clipRect(0, 0, scene.width(), scene.height());
-                Java2DBackend.render(scene, world);
+                if (shown == null) {
+                    // Swing zeichnet manchmal schon vor dem ersten Takt
+                    shown = new Recording();
+                    shown.record(scene);
+                }
+                Java2DBackend.render(shown, scene.width(), scene.height(), world);
                 if (inspecting) {
                     paintOutlines(world);
                 }

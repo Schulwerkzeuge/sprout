@@ -44,7 +44,9 @@ Die Welt verwaltet die Figuren, den Takt und die Ereignisse. Lesenswert in diese
 
 Hier liegen die schwierigsten Entscheidungen. Kurz zusammengefasst:
 
-- **Zeichnen** läuft im Swing-Thread, etwa 60-mal pro Sekunde, und sperrt `World.LOCK` für ein ganzes Bild.
+- **Zeichnen** läuft im Swing-Thread. Etwa 60-mal pro Sekunde werden die Zeichenbefehle aufgezeichnet
+  (`Recording`); nur dabei ist `World.LOCK` gesperrt, und zwar kurz (bei 5000 Figuren etwa 0,2 ms).
+  Gezeichnet wird danach ohne Sperre und nur, wenn sich die Befehle gegenüber dem letzten Bild geändert haben.
 - **Code der Lernenden** (`update`, `onClick`, `onKey`) läuft im Takt-Thread, im Ereignis-Thread (wenn kein
   Takt läuft) oder im Einzelschritt-Thread, aber nie gleichzeitig: Dafür sorgt die Sperre `World.STUDENT`.
 - Code der Lernenden läuft **ohne** `World.LOCK` und nie im Swing-Thread. Hält ein Debugger dort an,
@@ -68,6 +70,7 @@ Klasse je Aufgabe:
 | `WorldView` | die Zeichenfläche: vergrößert oder verkleinert die Welt passend zum Fenster und rechnet Mauskoordinaten in Weltkoordinaten um; die Welt selbst weiß davon nichts |
 | `Toolbar` | die Bedienleiste (Takt, Einzelschritt, Zeitlupe, Inspektor, Größe, Maus) |
 | `Keys` | Tastennamen wie `"left"` und Einfügen aus der Zwischenablage |
+| `Recording` | zeichnet die Befehle eines Bildes auf; gleiche Befehle heißt gleiches Bild, dann wird nicht neu gezeichnet |
 | `Java2DPainter` | die Zeichenbefehle der Figuren in Java2D |
 
 Wer eine andere Zeichentechnik anbinden will, fängt bei `spi/Backend.java` an.

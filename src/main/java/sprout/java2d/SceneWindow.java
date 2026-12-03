@@ -23,7 +23,7 @@ import sprout.spi.Scene;
  */
 final class SceneWindow {
 
-    /** Etwa 60 Bilder pro Sekunde. */
+    /** Etwa 60-mal pro Sekunde wird nachgesehen, ob sich das Bild geändert hat. */
     private static final int REPAINT_MILLIS = 16;
     /** So weit liegt jedes weitere Fenster versetzt, damit es das vorige nicht genau verdeckt. */
     private static final int WINDOW_OFFSET = 30;
@@ -43,7 +43,7 @@ final class SceneWindow {
         WorldView view = new WorldView(scene);
         Toolbar toolbar = Boolean.parseBoolean(System.getProperty("sprout.tools", "true")) ? new Toolbar(scene, view) : null;
         Timer repaint = new Timer(REPAINT_MILLIS, e -> {
-            view.repaint();
+            view.nextFrame(); // zeichnet nur neu, wenn sich etwas geändert hat
             if (toolbar != null) {
                 toolbar.refresh();
             }
