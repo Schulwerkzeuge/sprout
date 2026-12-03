@@ -15,7 +15,23 @@ import sprout.World;
  */
 public class TreeView extends StructureView {
 
-    private static final double R = 19;
+    private static final double NODE_RADIUS = 19;
+    /** Höchstens so weit liegen zwei Knoten waagerecht bzw. zwei Ebenen senkrecht auseinander. */
+    private static final double MAX_NODE_SPACING = 54;
+    private static final double MAX_LEVEL_SPACING = 72;
+    /** So viel Platz bleibt links und rechts bzw. oben und unten zusammen frei. */
+    private static final double FREE_WIDTH = 80;
+    private static final double FREE_HEIGHT = 120;
+    private static final double TITLE_ABOVE_ROOT = 30;
+    private static final double EMPTY_HINT_SIZE = 15;
+    private static final double EDGE_WIDTH = 2;
+    /** Längere Inhalte werden im Kreis gekürzt. */
+    private static final int MAX_NODE_LABEL = 6;
+    // leerer Teilbaum: kleines Quadrat schräg unter dem Knoten
+    private static final double EMPTY_TREE_SIDEWAYS = 16;
+    private static final double EMPTY_TREE_MAX_DROP = 34;
+    private static final double EMPTY_TREE_DROP_SHARE = 0.55;
+    private static final double EMPTY_TREE_SQUARE = 9;
 
     /** Der Konstruktor zeigt den Baum in der Mitte der aktiven Welt. */
     public TreeView(Object tree) {
@@ -45,22 +61,24 @@ public class TreeView extends StructureView {
     @Override
     String signature(Object target) {
         String[] problem = new String[1];
-        StringBuilder sb = new StringBuilder();
-        sig(StructureReader.readTree(target, problem), sb);
-        return sb.append(problem[0]).toString();
+        StringBuilder text = new StringBuilder();
+        appendSignature(StructureReader.readTree(target, problem), text);
+        return text.append(problem[0]).toString();
     }
 
-    private static void sig(StructureReader.TreeNode t, StringBuilder sb) {
-        if (t == null) {
-            sb.append('.');
+    /** Der Baum als Klammerausdruck; ändert er sich, wird die Ansicht neu aufgebaut. */
+    private static void appendSignature(StructureReader.TreeNode node, StringBuilder text) {
+        if (node == null) {
+            text.append('.');
             return;
         }
-        sb.append('(').append(t.label).append(t.leftEmptyTree ? 'e' : ' ').append(t.rightEmptyTree ? 'e' : ' ');
-        sig(t.left, sb);
-        sig(t.right, sb);
-        sb.append(')');
+        text.append('(').append(node.label).append(node.leftEmptyTree ? 'e' : ' ').append(node.rightEmptyTree ? 'e' : ' ');
+        appendSignature(node.left, text);
+        appendSignature(node.right, text);
+        text.append(')');
     }
 
+    /** Ein Knoten mit seiner Lage in der Ansicht. */
     private static final class Placed {
         StructureReader.TreeNode node;
         double x;
@@ -69,6 +87,10 @@ public class TreeView extends StructureView {
         Placed right;
     }
 
+    /**
+     * Jeder Knoten bekommt eine eigene Spalte in der Reihenfolge der Inorder-Traversierung; so steht jeder linke
+     * Nachfolger links und jeder rechte rechts von seinem Vorgänger, und nichts überlappt.
+     */
     @Override
     void build(Object target, boolean nodes) {
         String[] problem = new String[1];
@@ -78,89 +100,96 @@ public class TreeView extends StructureView {
             return;
         }
         if (root == null) {
-            text(0, 0, target.getClass().getSimpleName() + " · leer (isEmpty() liefert true)", 15, MUTED);
+            text(0, 0, target.getClass().getSimpleName() + " · leer (isEmpty() liefert true)", EMPTY_HINT_SIZE, MUTED);
             return;
         }
-        List<Placed> order = new ArrayList<>();
-        Placed p = place(root, 0, order);
+        List<Placed> inorder = new ArrayList<>();
+        Placed placedRoot = place(root, 0, inorder);
         int maxDepth = 0;
-        for (Placed q : order) {
-            maxDepth = Math.max(maxDepth, q.depth);
+        for (Placed placed : inorder) {
+            maxDepth = Math.max(maxDepth, placed.depth);
         }
-        double avail = World.getActive().getWidth() - 80;
-        double dx = Math.min(54, avail / Math.max(1, order.size()));
-        double dy = Math.min(72, (World.getActive().getHeight() - 120) / Math.max(1, maxDepth + 1));
-        double width = (order.size() - 1) * dx;
-        double height = maxDepth * dy;
-        for (int i = 0; i < order.size(); i++) {
-            order.get(i).x = -width / 2 + i * dx;
+        double availableWidth = World.getActive().getWidth() - FREE_WIDTH;
+        double availableHeight = World.getActive().getHeight() - FREE_HEIGHT;
+        double nodeSpacing = Math.min(MAX_NODE_SPACING, availableWidth / Math.max(1, inorder.size()));
+        double levelSpacing = Math.min(MAX_LEVEL_SPACING, availableHeight / Math.max(1, maxDepth + 1));
+        double width = (inorder.size() - 1) * nodeSpacing;
+        double height = maxDepth * levelSpacing;
+        for (int i = 0; i < inorder.size(); i++) {
+            inorder.get(i).x = -width / 2 + i * nodeSpacing;
         }
-        text(0, -height / 2 - R - 30, target.getClass().getSimpleName() + " · " + order.size()
-            + (order.size() == 1 ? " Knoten" : " Knoten") + " · Höhe " + (maxDepth + 1), 16, "#263238");
-        edges(p, height, dy, nodes);
-        circles(p, height, dy, nodes);
+        text(0, -height / 2 - NODE_RADIUS - TITLE_ABOVE_ROOT, target.getClass().getSimpleName() + " · " + inorder.size()
+            + " Knoten · Höhe " + (maxDepth + 1), TITLE_SIZE, TITLE_COLOR);
+        drawEdges(placedRoot, height, levelSpacing, nodes);
+        drawNodes(placedRoot, height, levelSpacing);
     }
 
-    private Placed place(StructureReader.TreeNode t, int depth, List<Placed> order) {
-        Placed p = new Placed();
-        p.node = t;
-        p.depth = depth;
-        if (t.left != null) {
-            p.left = place(t.left, depth + 1, order);
+    /** Hängt die Knoten in Inorder-Reihenfolge an die Liste an. */
+    private Placed place(StructureReader.TreeNode node, int depth, List<Placed> inorder) {
+        Placed placed = new Placed();
+        placed.node = node;
+        placed.depth = depth;
+        if (node.left != null) {
+            placed.left = place(node.left, depth + 1, inorder);
         }
-        order.add(p);
-        if (t.right != null) {
-            p.right = place(t.right, depth + 1, order);
+        inorder.add(placed);
+        if (node.right != null) {
+            placed.right = place(node.right, depth + 1, inorder);
         }
-        return p;
+        return placed;
     }
 
-    private double y(Placed p, double height, double dy) {
-        return -height / 2 + p.depth * dy;
+    private double y(Placed placed, double height, double levelSpacing) {
+        return -height / 2 + placed.depth * levelSpacing;
     }
 
-    private void edges(Placed p, double height, double dy, boolean nodes) {
-        double py = y(p, height, dy);
-        for (Placed c : new Placed[] {p.left, p.right}) {
-            if (c != null) {
-                Line l = keep(new Line(p.x, py, c.x, y(c, height, dy)));
-                l.setColor(BOX_BORDER);
-                l.setWidth(2);
-                edges(c, height, dy, nodes);
+    /** Zuerst alle Kanten, damit die Kreise darüber liegen. */
+    private void drawEdges(Placed placed, double height, double levelSpacing, boolean nodes) {
+        double y = y(placed, height, levelSpacing);
+        for (Placed child : new Placed[] {placed.left, placed.right}) {
+            if (child != null) {
+                Line edge = keep(new Line(placed.x, y, child.x, y(child, height, levelSpacing)));
+                edge.setColor(BOX_BORDER);
+                edge.setWidth(EDGE_WIDTH);
+                drawEdges(child, height, levelSpacing, nodes);
             }
         }
         if (nodes) {
-            if (p.node.leftEmptyTree) {
-                emptyTree(p.x, py, -1, dy);
+            if (placed.node.leftEmptyTree) {
+                drawEmptyTree(placed.x, y, -1, levelSpacing);
             }
-            if (p.node.rightEmptyTree) {
-                emptyTree(p.x, py, 1, dy);
+            if (placed.node.rightEmptyTree) {
+                drawEmptyTree(placed.x, y, 1, levelSpacing);
             }
         }
     }
 
-    private void emptyTree(double x, double y, int side, double dy) {
-        double ex = x + side * 16;
-        double ey = y + Math.min(34, dy * 0.55);
-        Line l = keep(new Line(x, y, ex, ey));
-        l.setColor(MUTED);
-        l.setWidth(1);
-        Rectangle r = keep(new Rectangle(ex, ey, 9, 9));
-        r.setColor("white");
-        r.setBorderColor(MUTED);
+    /** Ein leerer Teilbaum als kleines Quadrat; side ist -1 für links, 1 für rechts. */
+    private void drawEmptyTree(double x, double y, int side, double levelSpacing) {
+        double squareX = x + side * EMPTY_TREE_SIDEWAYS;
+        double squareY = y + Math.min(EMPTY_TREE_MAX_DROP, levelSpacing * EMPTY_TREE_DROP_SHARE);
+        Line line = keep(new Line(x, y, squareX, squareY));
+        line.setColor(MUTED);
+        line.setWidth(1);
+        Rectangle square = keep(new Rectangle(squareX, squareY, EMPTY_TREE_SQUARE, EMPTY_TREE_SQUARE));
+        square.setColor("white");
+        square.setBorderColor(MUTED);
     }
 
-    private void circles(Placed p, double height, double dy, boolean nodes) {
-        if (p == null) {
+    private void drawNodes(Placed placed, double height, double levelSpacing) {
+        if (placed == null) {
             return;
         }
-        double py = y(p, height, dy);
-        Circle c = keep(new Circle(p.x, py, R));
-        c.setColor(BOX);
-        c.setBorderColor(BOX_BORDER);
-        String label = p.node.label.length() > 6 ? p.node.label.substring(0, 5) + "…" : p.node.label;
-        text(p.x, py, label, 13, "#0d2a4a");
-        circles(p.left, height, dy, nodes);
-        circles(p.right, height, dy, nodes);
+        double y = y(placed, height, levelSpacing);
+        Circle circle = keep(new Circle(placed.x, y, NODE_RADIUS));
+        circle.setColor(BOX);
+        circle.setBorderColor(BOX_BORDER);
+        String label = placed.node.label;
+        if (label.length() > MAX_NODE_LABEL) {
+            label = label.substring(0, MAX_NODE_LABEL - 1) + "…";
+        }
+        text(placed.x, y, label, LABEL_SIZE, LABEL_COLOR);
+        drawNodes(placed.left, height, levelSpacing);
+        drawNodes(placed.right, height, levelSpacing);
     }
 }

@@ -22,6 +22,10 @@ import java.util.Map;
 final class StructureReader {
 
     static final int MAX_NODES = 400;
+    /** Tiefer liest der Baumleser nicht; so tief ist kein Baum, der noch lesbar auf eine Welt passt. */
+    private static final int MAX_TREE_DEPTH = 40;
+    /** Längere Beschriftungen werden gekürzt, damit sie in ein Kästchen passen. */
+    private static final int MAX_LABEL_LENGTH = 16;
 
     private StructureReader() {
     }
@@ -42,12 +46,12 @@ final class StructureReader {
         String problem;
 
         String signature() {
-            StringBuilder sb = new StringBuilder();
+            StringBuilder text = new StringBuilder();
             for (int i = 0; i < nodes.size(); i++) {
-                sb.append(System.identityHashCode(nodes.get(i))).append(':').append(labels.get(i)).append('|');
+                text.append(System.identityHashCode(nodes.get(i))).append(':').append(labels.get(i)).append('|');
             }
-            sb.append(pointers).append(problem);
-            return sb.toString();
+            text.append(pointers).append(problem);
+            return text.toString();
         }
     }
 
@@ -168,34 +172,34 @@ final class StructureReader {
     }
 
     /** Folgt dem Nachfolger-Zeiger bis null, zu einem Abschlussknoten oder einem schon besuchten Knoten. */
-    private static List<Object> chain(Object start, Class<?> container, Linear r) {
+    private static List<Object> chain(Object start, Class<?> container, Linear reading) {
         List<Object> out = new ArrayList<>();
         Map<Object, Boolean> seen = new IdentityHashMap<>();
-        Object n = start;
-        while (n != null && !seen.containsKey(n) && out.size() < MAX_NODES) {
-            seen.put(n, true);
-            Field next = nextField(n.getClass(), container);
-            boolean sentinel = next == null && contentField(n.getClass(), container) == null;
+        Object node = start;
+        while (node != null && !seen.containsKey(node) && out.size() < MAX_NODES) {
+            seen.put(node, true);
+            Field next = nextField(node.getClass(), container);
+            boolean sentinel = next == null && contentField(node.getClass(), container) == null;
             if (sentinel) {
-                r.endName = n.getClass().getSimpleName(); // Abschlussknoten eines Kompositums
+                reading.endName = node.getClass().getSimpleName(); // Abschlussknoten eines Kompositums
                 break;
             }
-            out.add(n);
+            out.add(node);
             if (next == null) {
                 break;
             }
-            r.nextName = next.getName();
-            n = get(next, n);
+            reading.nextName = next.getName();
+            node = get(next, node);
         }
         return out;
     }
 
     private static Field nextField(Class<?> nodeClass, Class<?> container) {
         Field found = null;
-        for (Field f : fields(nodeClass)) {
-            if (isNodeType(f.getType(), container) || isNode(f.getType(), container)) {
-                if (found == null || nameHint(f.getName(), "next", "nachfolger", "naechst", "nächst", "succ")) {
-                    found = f;
+        for (Field field : fields(nodeClass)) {
+            if (isNodeType(field.getType(), container) || isNode(field.getType(), container)) {
+                if (found == null || nameHint(field.getName(), "next", "nachfolger", "naechst", "nächst", "succ")) {
+                    found = field;
                 }
             }
         }
@@ -214,88 +218,88 @@ final class StructureReader {
         return tree(root, root.getClass(), new IdentityHashMap<>(), 0, problem);
     }
 
-    private static TreeNode tree(Object o, Class<?> container, Map<Object, Boolean> seen, int depth, String[] problem) {
-        if (o == null || depth > 40 || seen.containsKey(o) || seen.size() > MAX_NODES) {
+    private static TreeNode tree(Object object, Class<?> container, Map<Object, Boolean> seen, int depth, String[] problem) {
+        if (object == null || depth > MAX_TREE_DEPTH || seen.containsKey(object) || seen.size() > MAX_NODES) {
             return null;
         }
-        seen.put(o, true);
-        Field content = contentField(o.getClass(), container);
-        List<Field> pointers = pointerFields(o.getClass(), container);
+        seen.put(object, true);
+        Field content = contentField(object.getClass(), container);
+        List<Field> pointers = pointerFields(object.getClass(), container);
         if (content == null) {
             // Hülle wie BinaryTree (Verweis auf einen Knoten) oder Suchbaum (Verweis auf die Wurzel)
             if (pointers.size() == 1) {
-                return tree(get(pointers.get(0), o), container, seen, depth, problem);
+                return tree(get(pointers.get(0), object), container, seen, depth, problem);
             }
             if (pointers.isEmpty()) {
                 return null;
             }
-            problem[0] = "Der Aufbau von " + o.getClass().getSimpleName() + " wurde nicht erkannt.";
+            problem[0] = "Der Aufbau von " + object.getClass().getSimpleName() + " wurde nicht erkannt.";
             return null;
         }
-        TreeNode t = new TreeNode();
-        t.label = label(get(content, o));
+        TreeNode node = new TreeNode();
+        node.label = label(get(content, object));
         Field left = null;
         Field right = null;
-        for (Field f : pointers) {
-            String n = f.getName().toLowerCase(Locale.ROOT);
-            if (n.contains("parent") || n.contains("vater") || n.contains("eltern") || n.contains("mutter")) {
+        for (Field field : pointers) {
+            String name = field.getName().toLowerCase(Locale.ROOT);
+            if (name.contains("parent") || name.contains("vater") || name.contains("eltern") || name.contains("mutter")) {
                 continue;
             }
-            if (left == null && !nameHint(n, "right", "rechts")) {
-                left = f;
+            if (left == null && !nameHint(name, "right", "rechts")) {
+                left = field;
             } else if (right == null) {
-                right = f;
+                right = field;
             }
         }
         if (left != null) {
-            Object v = get(left, o);
-            t.left = tree(v, container, seen, depth + 1, problem);
-            t.leftEmptyTree = v != null && t.left == null;
+            Object child = get(left, object);
+            node.left = tree(child, container, seen, depth + 1, problem);
+            node.leftEmptyTree = child != null && node.left == null;
         }
         if (right != null) {
-            Object v = get(right, o);
-            t.right = tree(v, container, seen, depth + 1, problem);
-            t.rightEmptyTree = v != null && t.right == null;
+            Object child = get(right, object);
+            node.right = tree(child, container, seen, depth + 1, problem);
+            node.rightEmptyTree = child != null && node.right == null;
         }
-        return t;
+        return node;
     }
 
     // ------------------------------------------------------------------
     // Hilfen
 
     /** Ein Typ gehört zur Struktur, wenn er die Struktur selbst ist, in ihr deklariert ist oder auf seinesgleichen verweist. */
-    static boolean isNodeType(Class<?> k, Class<?> container) {
-        if (k == null || k.isPrimitive() || k.isArray() || k.getName().startsWith("java.")) {
+    static boolean isNodeType(Class<?> type, Class<?> container) {
+        if (type == null || type.isPrimitive() || type.isArray() || type.getName().startsWith("java.")) {
             return false;
         }
-        if (k == container) {
+        if (type == container) {
             return true;
         }
-        for (Class<?> c = k; c != null; c = c.getEnclosingClass()) {
-            if (c.getEnclosingClass() == container) {
+        for (Class<?> outer = type; outer != null; outer = outer.getEnclosingClass()) {
+            if (outer.getEnclosingClass() == container) {
                 return true;
             }
         }
-        return referencesOwnKind(k);
+        return referencesOwnKind(type);
     }
 
-    static boolean isNode(Class<?> k, Class<?> container) {
-        if (isNodeType(k, container)) {
+    static boolean isNode(Class<?> type, Class<?> container) {
+        if (isNodeType(type, container)) {
             return true;
         }
         // z. B. Abschluss im Kompositum: keine eigenen Felder, aber Unterklasse eines Knotentyps
-        Class<?> s = k == null ? null : k.getSuperclass();
-        return s != null && s != Object.class && isNodeType(s, container);
+        Class<?> superclass = type == null ? null : type.getSuperclass();
+        return superclass != null && superclass != Object.class && isNodeType(superclass, container);
     }
 
-    private static boolean referencesOwnKind(Class<?> k) {
-        for (Class<?> c = k; c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field f : c.getDeclaredFields()) {
-                if (Modifier.isStatic(f.getModifiers())) {
+    private static boolean referencesOwnKind(Class<?> type) {
+        for (Class<?> declaring = type; declaring != null && declaring != Object.class; declaring = declaring.getSuperclass()) {
+            for (Field field : declaring.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers())) {
                     continue;
                 }
-                Class<?> t = f.getType();
-                if (!t.isPrimitive() && t != Object.class && t.isAssignableFrom(k)) {
+                Class<?> fieldType = field.getType();
+                if (!fieldType.isPrimitive() && fieldType != Object.class && fieldType.isAssignableFrom(type)) {
                     return true;
                 }
             }
@@ -305,9 +309,9 @@ final class StructureReader {
 
     private static List<Field> pointerFields(Class<?> nodeClass, Class<?> container) {
         List<Field> out = new ArrayList<>();
-        for (Field f : fields(nodeClass)) {
-            if (isNodeType(f.getType(), container)) {
-                out.add(f);
+        for (Field field : fields(nodeClass)) {
+            if (isNodeType(field.getType(), container)) {
+                out.add(field);
             }
         }
         return out;
@@ -316,70 +320,70 @@ final class StructureReader {
     /** Das Inhaltsattribut eines Knotens: das erste Attribut, das kein Zeiger ist (bevorzugt mit passendem Namen). */
     static Field contentField(Class<?> nodeClass, Class<?> container) {
         Field first = null;
-        for (Field f : fields(nodeClass)) {
-            if (isNodeType(f.getType(), container) || isNode(f.getType(), container)) {
+        for (Field field : fields(nodeClass)) {
+            if (isNodeType(field.getType(), container) || isNode(field.getType(), container)) {
                 continue;
             }
-            if (f.isSynthetic() || f.getName().startsWith("this$")) {
+            if (field.isSynthetic() || field.getName().startsWith("this$")) {
                 continue;
             }
-            if (nameHint(f.getName(), "content", "inhalt", "daten", "data", "wert", "value", "item", "element")) {
-                return f;
+            if (nameHint(field.getName(), "content", "inhalt", "daten", "data", "wert", "value", "item", "element")) {
+                return field;
             }
             if (first == null) {
-                first = f;
+                first = field;
             }
         }
         return first;
     }
 
     static Object content(Object node, Class<?> container) {
-        Field f = contentField(node.getClass(), container);
-        return f == null ? null : get(f, node);
+        Field field = contentField(node.getClass(), container);
+        return field == null ? null : get(field, node);
     }
 
-    static List<Field> fields(Class<?> k) {
+    static List<Field> fields(Class<?> type) {
         List<Field> out = new ArrayList<>();
-        for (Class<?> c = k; c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field f : c.getDeclaredFields()) {
-                if (Modifier.isStatic(f.getModifiers()) || f.isSynthetic()) {
+        for (Class<?> declaring = type; declaring != null && declaring != Object.class; declaring = declaring.getSuperclass()) {
+            for (Field field : declaring.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers()) || field.isSynthetic()) {
                     continue;
                 }
                 try {
-                    f.setAccessible(true);
+                    field.setAccessible(true);
                 } catch (RuntimeException e) {
                     continue;
                 }
-                out.add(f);
+                out.add(field);
             }
         }
         return out;
     }
 
-    static Object get(Field f, Object o) {
+    static Object get(Field field, Object object) {
         try {
-            return f.get(o);
+            return field.get(object);
         } catch (ReflectiveOperationException | RuntimeException e) {
             return null;
         }
     }
 
-    static String label(Object o) {
-        String s;
+    static String label(Object object) {
+        String text;
         try {
-            s = hasOwnToString(o) ? String.valueOf(o) : describe(o);
+            text = hasOwnToString(object) ? String.valueOf(object) : describe(object);
         } catch (RuntimeException e) {
-            s = "?";
+            text = "?";
         }
-        return s.length() > 16 ? s.substring(0, 15) + "…" : s;
+        return text.length() > MAX_LABEL_LENGTH ? text.substring(0, MAX_LABEL_LENGTH - 1) + "…" : text;
     }
 
-    private static boolean hasOwnToString(Object o) {
-        if (o == null) {
+    private static boolean hasOwnToString(Object object) {
+        if (object == null) {
             return true;
         }
         try {
-            return o.getClass().getMethod("toString").getDeclaringClass() != Object.class;
+            return object.getClass().getMethod("toString").getDeclaringClass() != Object.class;
         } catch (NoSuchMethodException e) {
             return true;
         }
@@ -389,29 +393,29 @@ final class StructureReader {
      * Für Objekte ohne eigenes toString(), z. B. Vertex: statt "Vertex@1b6d3586" eine Kennung wie getID()
      * oder getName(), sonst das erste Text-Attribut, sonst nur der Klassenname.
      */
-    private static String describe(Object o) {
-        for (String m : new String[] {"getID", "getId", "getName", "getBezeichnung", "getTitel", "getTitle"}) {
+    private static String describe(Object object) {
+        for (String methodName : new String[] {"getID", "getId", "getName", "getBezeichnung", "getTitel", "getTitle"}) {
             try {
-                java.lang.reflect.Method method = o.getClass().getMethod(m);
+                java.lang.reflect.Method method = object.getClass().getMethod(methodName);
                 if (method.getParameterCount() == 0) {
-                    Object v = method.invoke(o);
-                    if (v != null) {
-                        return String.valueOf(v);
+                    Object value = method.invoke(object);
+                    if (value != null) {
+                        return String.valueOf(value);
                     }
                 }
             } catch (ReflectiveOperationException | RuntimeException e) {
                 // diese Methode gibt es nicht oder sie scheitert: die nächste versuchen
             }
         }
-        for (Field f : fields(o.getClass())) {
-            if (f.getType() == String.class) {
-                Object v = get(f, o);
-                if (v != null) {
-                    return String.valueOf(v);
+        for (Field field : fields(object.getClass())) {
+            if (field.getType() == String.class) {
+                Object value = get(field, object);
+                if (value != null) {
+                    return String.valueOf(value);
                 }
             }
         }
-        return o.getClass().getSimpleName();
+        return object.getClass().getSimpleName();
     }
 
     private static boolean startHint(String name) {
@@ -419,9 +423,9 @@ final class StructureReader {
     }
 
     static boolean nameHint(String name, String... hints) {
-        String n = name.toLowerCase(Locale.ROOT);
-        for (String h : hints) {
-            if (n.contains(h)) {
+        String lowerCase = name.toLowerCase(Locale.ROOT);
+        for (String hint : hints) {
+            if (lowerCase.contains(hint)) {
                 return true;
             }
         }

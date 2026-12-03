@@ -22,6 +22,17 @@ public class ArrayView extends Group {
     private static final String HIGHLIGHT = "orange";
     private static final String MARK = "crimson";
 
+    private static final int MAX_ELEMENTS = 200;
+    /** Bis zu so vielen Elementen steht unter jedem Balken sein Wert; bei mehr wäre die Schrift zu klein. */
+    private static final int MAX_LABELED_ELEMENTS = 30;
+    /** So viel Platz bleibt links und rechts bzw. oben und unten zusammen frei. */
+    private static final double FREE_WIDTH = 60;
+    private static final double FREE_HEIGHT = 100;
+    /** Anteil der Balkenbreite am Platz je Element; der Rest ist Lücke. */
+    private static final double BAR_SHARE = 0.8;
+    private static final double LABEL_BELOW_BASELINE = 22;
+    private static final double MAX_LABEL_SIZE = 18;
+
     private final int[] array;
     private final Rectangle[] bars;
     private final Text[] labels;
@@ -35,29 +46,32 @@ public class ArrayView extends Group {
         if (array == null) {
             throw new IllegalArgumentException("Es wurde kein Feld übergeben (null).");
         }
-        if (array.length == 0 || array.length > 200) {
-            throw new IllegalArgumentException("Das Feld muss 1 bis 200 Elemente haben, hat aber " + array.length + ".");
+        if (array.length == 0 || array.length > MAX_ELEMENTS) {
+            throw new IllegalArgumentException("Das Feld muss 1 bis " + MAX_ELEMENTS + " Elemente haben, hat aber "
+                + array.length + ".");
         }
         this.array = array;
-        double w = World.getActive().getWidth() - 60;
-        double h = World.getActive().getHeight() - 100;
-        barWidth = w / array.length;
-        maxBarHeight = h;
-        baseline = h / 2;
+        double availableWidth = World.getActive().getWidth() - FREE_WIDTH;
+        double availableHeight = World.getActive().getHeight() - FREE_HEIGHT;
+        barWidth = availableWidth / array.length;
+        maxBarHeight = availableHeight;
+        baseline = availableHeight / 2; // positive Werte darüber, negative darunter
         bars = new Rectangle[array.length];
-        labels = array.length <= 30 ? new Text[array.length] : null;
+        labels = array.length <= MAX_LABELED_ELEMENTS ? new Text[array.length] : null;
         for (int i = 0; i < array.length; i++) {
-            bars[i] = new Rectangle(barX(i), 0, Math.max(1, barWidth * 0.8), 1);
+            bars[i] = new Rectangle(barX(i), 0, Math.max(1, barWidth * BAR_SHARE), 1);
             add(bars[i]);
             if (labels != null) {
-                labels[i] = new Text(barX(i), baseline + 22, "");
-                labels[i].setSize(Math.min(18, barWidth * 0.5 + 6));
+                labels[i] = new Text(barX(i), baseline + LABEL_BELOW_BASELINE, "");
+                // Schrift wächst mit der Balkenbreite, aber nicht über MAX_LABEL_SIZE
+                labels[i].setSize(Math.min(MAX_LABEL_SIZE, barWidth * 0.5 + 6));
                 add(labels[i]);
             }
         }
         refresh();
     }
 
+    /** Mitte des Balkens i, gemessen von der Mitte der Ansicht. */
     private double barX(int i) {
         return -(barWidth * array.length) / 2 + barWidth * (i + 0.5);
     }
@@ -65,13 +79,14 @@ public class ArrayView extends Group {
     /** Der Auftrag zeigt den aktuellen Inhalt des Feldes an und nimmt alle Markierungen zurück. */
     public void refresh() {
         int max = 1;
-        for (int v : array) {
-            max = Math.max(max, Math.abs(v));
+        for (int value : array) {
+            max = Math.max(max, Math.abs(value));
         }
         for (int i = 0; i < array.length; i++) {
-            double h = Math.max(1, Math.abs(array[i]) * maxBarHeight / max);
-            bars[i].setSize(Math.max(1, barWidth * 0.8), h);
-            double y = array[i] >= 0 ? baseline - h / 2 : baseline + h / 2;
+            // der betragsmäßig größte Wert bekommt die volle Höhe, jeder Balken ist mindestens 1 Pixel hoch
+            double height = Math.max(1, Math.abs(array[i]) * maxBarHeight / max);
+            bars[i].setSize(Math.max(1, barWidth * BAR_SHARE), height);
+            double y = array[i] >= 0 ? baseline - height / 2 : baseline + height / 2;
             bars[i].moveTo(barX(i), y);
             bars[i].setColor(BAR);
             if (labels != null) {

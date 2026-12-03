@@ -7,10 +7,11 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
-import java.awt.event.MouseAdapter;
+import java.awt.event.KeyListener;
 import java.awt.event.MouseEvent;
+import java.awt.event.MouseListener;
+import java.awt.event.MouseMotionListener;
 import java.util.List;
 
 import javax.swing.JPanel;
@@ -21,7 +22,7 @@ import sprout.spi.Scene;
  * Die Zeichenfläche im Fenster. Zeigt die Welt passend vergrößert oder verkleinert und gibt Maus und Tastatur
  * an die Welt weiter, Mauspositionen umgerechnet in Weltkoordinaten.
  */
-final class WorldView extends JPanel {
+final class WorldView extends JPanel implements KeyListener, MouseListener, MouseMotionListener {
 
     /** Grau um die Welt, wenn das Fenster ein anderes Seitenverhältnis hat als die Welt. */
     private static final Color MARGIN_COLOR = new Color(0xb0bec5);
@@ -56,50 +57,9 @@ final class WorldView extends JPanel {
         setPreferredSize(new Dimension(scene.width(), scene.height()));
         setFocusable(true);
         setFocusTraversalKeysEnabled(false); // auch Tab als Taste melden
-        addKeyListener(new KeyAdapter() {
-            @Override
-            public void keyPressed(KeyEvent e) {
-                WorldView.this.keyPressed(e);
-            }
-
-            @Override
-            public void keyTyped(KeyEvent e) {
-                WorldView.this.keyTyped(e);
-            }
-
-            @Override
-            public void keyReleased(KeyEvent e) {
-                WorldView.this.keyReleased(e);
-            }
-        });
-        MouseAdapter mouse = new MouseAdapter() {
-            @Override
-            public void mouseMoved(MouseEvent e) {
-                WorldView.this.mouseMoved(e);
-            }
-
-            @Override
-            public void mouseDragged(MouseEvent e) {
-                WorldView.this.mouseMoved(e);
-            }
-
-            @Override
-            public void mouseExited(MouseEvent e) {
-                WorldView.this.mouseExited();
-            }
-
-            @Override
-            public void mousePressed(MouseEvent e) {
-                WorldView.this.mousePressed(e);
-            }
-
-            @Override
-            public void mouseReleased(MouseEvent e) {
-                WorldView.this.mouseReleased(e);
-            }
-        };
-        addMouseListener(mouse);
-        addMouseMotionListener(mouse);
+        addKeyListener(this);
+        addMouseListener(this);
+        addMouseMotionListener(this);
     }
 
     void setInspecting(boolean on) {
@@ -109,7 +69,8 @@ final class WorldView extends JPanel {
 
     // ------------------------------------------------------------------ Tastatur
 
-    private void keyPressed(KeyEvent e) {
+    @Override
+    public void keyPressed(KeyEvent e) {
         String name = Keys.name(e);
         if (name != null) {
             scene.key(name, true);
@@ -120,14 +81,16 @@ final class WorldView extends JPanel {
     }
 
     /** Ein getipptes Zeichen, z. B. für Textfelder; Tastenkürzel mit Strg zählen nicht. */
-    private void keyTyped(KeyEvent e) {
+    @Override
+    public void keyTyped(KeyEvent e) {
         char c = e.getKeyChar();
         if (c != KeyEvent.CHAR_UNDEFINED && !e.isControlDown() && !e.isMetaDown()) {
             scene.typed(c);
         }
     }
 
-    private void keyReleased(KeyEvent e) {
+    @Override
+    public void keyReleased(KeyEvent e) {
         String name = Keys.name(e);
         if (name != null) {
             scene.key(name, false);
@@ -136,19 +99,27 @@ final class WorldView extends JPanel {
 
     // ------------------------------------------------------------------ Maus
 
-    private void mouseMoved(MouseEvent e) {
+    @Override
+    public void mouseMoved(MouseEvent e) {
         mouseWorldX = worldX(e);
         mouseWorldY = worldY(e);
         scene.mouseMoved(mouseWorldX, mouseWorldY);
     }
 
-    private void mouseExited() {
+    @Override
+    public void mouseDragged(MouseEvent e) {
+        mouseMoved(e);
+    }
+
+    @Override
+    public void mouseExited(MouseEvent e) {
         mouseWorldX = Double.NaN;
         mouseWorldY = Double.NaN;
     }
 
     /** Im Inspektor wählt ein Klick eine Figur aus und erreicht die Welt nicht. */
-    private void mousePressed(MouseEvent e) {
+    @Override
+    public void mousePressed(MouseEvent e) {
         requestFocusInWindow();
         if (inspecting) {
             selected = scene.pick(worldX(e), worldY(e));
@@ -158,12 +129,22 @@ final class WorldView extends JPanel {
         scene.mouseButton(true);
     }
 
-    private void mouseReleased(MouseEvent e) {
+    @Override
+    public void mouseReleased(MouseEvent e) {
         if (inspecting) {
             return;
         }
         scene.mouseMoved(worldX(e), worldY(e));
         scene.mouseButton(false);
+    }
+
+    /** Klicks meldet die Welt selbst beim Loslassen (auch nach kurzem Ziehen); Swing meldet sie nur ohne Bewegung. */
+    @Override
+    public void mouseClicked(MouseEvent e) {
+    }
+
+    @Override
+    public void mouseEntered(MouseEvent e) {
     }
 
     /** Mausposition in Weltkoordinaten, auch wenn die Welt vergrößert oder verkleinert angezeigt wird. */

@@ -68,25 +68,25 @@ final class GraphReader {
             return keys.size() - 1;
         }
 
-        void addEdge(int a, int b, Double w, boolean mark) {
-            if (a < 0 || b < 0) {
+        void addEdge(int from, int to, Double weight, boolean mark) {
+            if (from < 0 || to < 0) {
                 return;
             }
-            edges.add(new int[] {a, b});
-            weights.add(w);
+            edges.add(new int[] {from, to});
+            weights.add(weight);
             edgeMarked.add(mark);
         }
 
         /** Sind alle Gewichte gleich (oder fehlen), werden sie nicht angezeigt. */
         boolean weighted() {
             Double first = null;
-            for (Double w : weights) {
-                if (w == null) {
+            for (Double weight : weights) {
+                if (weight == null) {
                     continue;
                 }
                 if (first == null) {
-                    first = w;
-                } else if (!first.equals(w)) {
+                    first = weight;
+                } else if (!first.equals(weight)) {
                     return true;
                 }
             }
@@ -94,46 +94,46 @@ final class GraphReader {
         }
 
         String signature() {
-            StringBuilder sb = new StringBuilder();
+            StringBuilder text = new StringBuilder();
             for (int i = 0; i < keys.size(); i++) {
-                sb.append(System.identityHashCode(keys.get(i))).append(labels.get(i)).append(marked.get(i) ? '*' : ' ');
+                text.append(System.identityHashCode(keys.get(i))).append(labels.get(i)).append(marked.get(i) ? '*' : ' ');
             }
-            sb.append('|');
+            text.append('|');
             for (int i = 0; i < edges.size(); i++) {
-                sb.append(edges.get(i)[0]).append('-').append(edges.get(i)[1]).append(':').append(weights.get(i))
+                text.append(edges.get(i)[0]).append('-').append(edges.get(i)[1]).append(':').append(weights.get(i))
                     .append(edgeMarked.get(i) ? '*' : ' ');
             }
-            return sb.append(directed).append(problem).toString();
+            return text.append(directed).append(problem).toString();
         }
     }
 
-    static GraphData read(Object g) {
-        GraphData d = new GraphData();
-        if (g == null) {
-            d.problem = "Es wurde kein Graph übergeben (null).";
-            return d;
+    static GraphData read(Object graph) {
+        GraphData data = new GraphData();
+        if (graph == null) {
+            data.problem = "Es wurde kein Graph übergeben (null).";
+            return data;
         }
         try {
-            if (g instanceof Map<?, ?> m) {
-                readMap(m, d);
-                d.storage = "Map von Knoten auf Nachbarn";
-                return d;
+            if (graph instanceof Map<?, ?> map) {
+                readMap(map, data);
+                data.storage = "Map von Knoten auf Nachbarn";
+                return data;
             }
-            if (isMatrix(g)) {
-                readMatrix(g, null, null, d);
-                return d;
+            if (isMatrix(graph)) {
+                readMatrix(graph, null, null, data);
+                return data;
             }
-            List<Object> direct = elements(g);
+            List<Object> direct = elements(graph);
             if (direct != null) {
-                readVertexCollection(direct, d);
-                d.storage = "Sammlung von Knoten mit Nachbarlisten";
-                return d;
+                readVertexCollection(direct, data);
+                data.storage = "Sammlung von Knoten mit Nachbarlisten";
+                return data;
             }
-            readObject(g, d);
+            readObject(graph, data);
         } catch (RuntimeException e) {
-            d.problem = "Der Graph ändert sich gerade.";
+            data.problem = "Der Graph ändert sich gerade.";
         }
-        return d;
+        return data;
     }
 
     /** Die Attribute eines Graph-Objekts, nach ihrer Art sortiert. */
@@ -261,23 +261,23 @@ final class GraphReader {
     // ------------------------------------------------------------------
     // Adjazenzmatrix
 
-    static boolean isMatrix(Object v) {
-        if (v == null || !v.getClass().isArray()) {
+    static boolean isMatrix(Object value) {
+        if (value == null || !value.getClass().isArray()) {
             return false;
         }
-        Class<?> row = v.getClass().getComponentType();
-        if (!row.isArray() || !(row.getComponentType().isPrimitive() || Number.class.isAssignableFrom(row.getComponentType())
-            || row.getComponentType() == Boolean.class)) {
+        Class<?> rowType = value.getClass().getComponentType();
+        if (!rowType.isArray() || !(rowType.getComponentType().isPrimitive() || Number.class.isAssignableFrom(rowType.getComponentType())
+            || rowType.getComponentType() == Boolean.class)) {
             return false;
         }
-        int n = Array.getLength(v);
-        for (int i = 0; i < n; i++) {
-            Object r = Array.get(v, i);
-            if (r == null || Array.getLength(r) != n) {
+        int size = Array.getLength(value);
+        for (int i = 0; i < size; i++) {
+            Object row = Array.get(value, i);
+            if (row == null || Array.getLength(row) != size) {
                 return false;
             }
         }
-        return n > 0;
+        return size > 0;
     }
 
     /**
@@ -365,39 +365,50 @@ final class GraphReader {
     }
 
     /** Der Eintrag als Gewicht oder null, wenn er „keine Kante“ bedeutet (0, negativ, unendlich, MAX_VALUE, false). */
-    static Double cell(Object m, int i, int j) {
-        Object v = Array.get(Array.get(m, i), j);
-        if (v instanceof Boolean b) {
-            return b ? 1.0 : null;
+    static Double cell(Object matrix, int i, int j) {
+        Object entry = Array.get(Array.get(matrix, i), j);
+        if (entry instanceof Boolean edge) {
+            return edge ? 1.0 : null;
         }
-        if (!(v instanceof Number num)) {
+        if (!(entry instanceof Number num)) {
             return null;
         }
-        double x = num.doubleValue();
-        if (x <= 0 || Double.isNaN(x) || Double.isInfinite(x) || x >= Integer.MAX_VALUE) {
+        double value = num.doubleValue();
+        if (value <= 0 || Double.isNaN(value) || Double.isInfinite(value) || value >= Integer.MAX_VALUE) {
             return null;
         }
-        return x;
+        return value;
     }
 
     // ------------------------------------------------------------------
     // Nachbarlisten und Map
 
-    private static void readVertexCollection(List<Object> vertices, GraphData d) {
-        for (Object v : vertices) {
-            if (v != null) {
-                d.addVertex(v, v);
+    /**
+     * Eine gefundene Verbindung zwischen zwei Knoten (Nummern wie in GraphData.keys). Erst wenn alle gefunden
+     * sind, entscheidet {@link #addFound}, ob der Graph gerichtet ist.
+     */
+    private record Connection(int from, int to, Double weight, boolean marked) {
+    }
+
+    /**
+     * Knoten mit Nachbarlisten: In jedem Knoten wird jede Sammlung durchsucht. Enthält sie andere Knoten, sind
+     * das die Nachbarn; enthält sie Kantenobjekte, führt jede Kante zu dem Knoten, der nicht der eigene ist.
+     */
+    private static void readVertexCollection(List<Object> vertices, GraphData data) {
+        for (Object vertex : vertices) {
+            if (vertex != null) {
+                data.addVertex(vertex, vertex);
             }
         }
-        List<Object[]> found = new ArrayList<>();
-        for (int i = 0; i < d.keys.size(); i++) {
-            Object v = d.keys.get(i);
-            for (Field f : StructureReader.fields(v.getClass())) {
-                Object val = StructureReader.get(f, v);
-                if (val == null || val instanceof String || val == v) {
+        List<Connection> found = new ArrayList<>();
+        for (int from = 0; from < data.keys.size(); from++) {
+            Object vertex = data.keys.get(from);
+            for (Field field : StructureReader.fields(vertex.getClass())) {
+                Object value = StructureReader.get(field, vertex);
+                if (value == null || value instanceof String || value == vertex) {
                     continue;
                 }
-                List<Object> items = elements(val);
+                List<Object> items = elements(value);
                 if (items == null) {
                     continue;
                 }
@@ -405,68 +416,68 @@ final class GraphReader {
                     if (item == null) {
                         continue;
                     }
-                    int j = d.index(item);
-                    if (j >= 0) {
-                        found.add(new Object[] {i, j, null, false}); // Nachbar direkt
+                    int neighbour = data.index(item);
+                    if (neighbour >= 0) {
+                        found.add(new Connection(from, neighbour, null, false));
                     } else {
-                        Object target = outgoingTarget(item, v, d);
+                        Object target = outgoingTarget(item, vertex, data);
                         if (target != null) {
-                            found.add(new Object[] {i, d.index(target), weight(item), isMarked(item)});
+                            found.add(new Connection(from, data.index(target), weight(item), isMarked(item)));
                         }
                     }
                 }
             }
         }
-        addFound(found, d);
+        addFound(found, data);
     }
 
-    private static void readMap(Map<?, ?> m, GraphData d) {
-        List<Map.Entry<?, ?>> entries = new ArrayList<>(m.entrySet());
-        for (Map.Entry<?, ?> e : entries) {
-            d.addVertex(e.getKey(), e.getKey());
+    /** Map von Knoten auf ihre Nachbarn: als Sammlung oder als Map von Nachbar auf Gewicht. */
+    private static void readMap(Map<?, ?> map, GraphData data) {
+        List<Map.Entry<?, ?>> entries = new ArrayList<>(map.entrySet());
+        for (Map.Entry<?, ?> entry : entries) {
+            data.addVertex(entry.getKey(), entry.getKey());
         }
-        List<Object[]> found = new ArrayList<>();
-        for (Map.Entry<?, ?> e : entries) {
-            int i = d.index(e.getKey());
-            Object val = e.getValue();
-            if (val instanceof Map<?, ?> inner) {
-                for (Map.Entry<?, ?> n : new ArrayList<>(inner.entrySet())) {
-                    int j = keyIndex(n.getKey(), d);
-                    Double w = n.getValue() instanceof Number num ? num.doubleValue() : null;
-                    found.add(new Object[] {i, j, w, false});
+        List<Connection> found = new ArrayList<>();
+        for (Map.Entry<?, ?> entry : entries) {
+            int from = data.index(entry.getKey());
+            Object value = entry.getValue();
+            if (value instanceof Map<?, ?> inner) {
+                for (Map.Entry<?, ?> neighbour : new ArrayList<>(inner.entrySet())) {
+                    Double weight = neighbour.getValue() instanceof Number number ? number.doubleValue() : null;
+                    found.add(new Connection(from, keyIndex(neighbour.getKey(), data), weight, false));
                 }
             } else {
-                List<Object> items = elements(val);
+                List<Object> items = elements(value);
                 if (items != null) {
-                    for (Object n : items) {
-                        found.add(new Object[] {i, keyIndex(n, d), null, false});
+                    for (Object neighbour : items) {
+                        found.add(new Connection(from, keyIndex(neighbour, data), null, false));
                     }
                 }
             }
         }
-        addFound(found, d);
+        addFound(found, data);
     }
 
     /** Schlüssel einer Map werden über equals verglichen (z. B. zwei gleiche Strings). */
-    private static int keyIndex(Object k, GraphData d) {
-        if (k == null) {
+    private static int keyIndex(Object key, GraphData data) {
+        if (key == null) {
             return -1;
         }
-        for (int i = 0; i < d.keys.size(); i++) {
-            if (k.equals(d.keys.get(i))) {
+        for (int i = 0; i < data.keys.size(); i++) {
+            if (key.equals(data.keys.get(i))) {
                 return i;
             }
         }
-        return d.addVertex(k, k);
+        return data.addVertex(key, key);
     }
 
     /** Ungerichtet, wenn jede Verbindung auch in Gegenrichtung vorkommt; dann wird jede Kante nur einmal gezeigt. */
-    private static void addFound(List<Object[]> found, GraphData d) {
+    private static void addFound(List<Connection> found, GraphData data) {
         boolean symmetric = true;
-        for (Object[] f : found) {
+        for (Connection connection : found) {
             boolean back = false;
-            for (Object[] g : found) {
-                if (g[0].equals(f[1]) && g[1].equals(f[0])) {
+            for (Connection other : found) {
+                if (other.from() == connection.to() && other.to() == connection.from()) {
                     back = true;
                     break;
                 }
@@ -476,32 +487,33 @@ final class GraphReader {
                 break;
             }
         }
-        d.directed = !symmetric;
-        for (Object[] f : found) {
-            int a = (Integer) f[0];
-            int b = (Integer) f[1];
-            if (a < 0 || b < 0 || a == b || (symmetric && a > b)) {
+        data.directed = !symmetric;
+        for (Connection connection : found) {
+            int from = connection.from();
+            int to = connection.to();
+            // unbekannte Knoten, Schleifen und bei ungerichteten Graphen die Rückrichtung weglassen
+            if (from < 0 || to < 0 || from == to || (symmetric && from > to)) {
                 continue;
             }
-            d.addEdge(a, b, (Double) f[2], (Boolean) f[3]);
+            data.addEdge(from, to, connection.weight(), connection.marked());
         }
     }
 
     /** Für ein Kantenobjekt in einer Nachbarliste: der Knoten, zu dem es führt (nicht der eigene). */
-    private static Object outgoingTarget(Object edge, Object from, GraphData d) {
-        for (Field f : StructureReader.fields(edge.getClass())) {
-            Object v = StructureReader.get(f, edge);
-            if (v == null) {
+    private static Object outgoingTarget(Object edge, Object from, GraphData data) {
+        for (Field field : StructureReader.fields(edge.getClass())) {
+            Object value = StructureReader.get(field, edge);
+            if (value == null) {
                 continue;
             }
-            if (v.getClass().isArray() && !v.getClass().getComponentType().isPrimitive()) {
-                for (Object o : arrayElements(v, false)) {
-                    if (o != from && d.index(o) >= 0) {
-                        return o;
+            if (value.getClass().isArray() && !value.getClass().getComponentType().isPrimitive()) {
+                for (Object element : arrayElements(value, false)) {
+                    if (element != from && data.index(element) >= 0) {
+                        return element;
                     }
                 }
-            } else if (v != from && d.index(v) >= 0) {
-                return v;
+            } else if (value != from && data.index(value) >= 0) {
+                return value;
             }
         }
         return null;
@@ -511,90 +523,90 @@ final class GraphReader {
     // Kanten
 
     /** Ist k eine Kantenklasse, liefert die Anfrage den Typ ihrer Endpunkte, sonst null. */
-    static Class<?> endpointType(Class<?> k) {
-        if (!isUserType(k)) {
+    static Class<?> endpointType(Class<?> edgeClass) {
+        if (!isUserType(edgeClass)) {
             return null;
         }
         Map<Class<?>, Integer> counts = new IdentityHashMap<>();
-        for (Field f : StructureReader.fields(k)) {
-            Class<?> t = f.getType();
-            if (t.isArray() && isUserType(t.getComponentType()) && t.getComponentType() != k) {
-                counts.merge(t.getComponentType(), 2, Integer::sum);
-            } else if (isUserType(t) && t != k) {
-                counts.merge(t, 1, Integer::sum);
+        for (Field field : StructureReader.fields(edgeClass)) {
+            Class<?> type = field.getType();
+            if (type.isArray() && isUserType(type.getComponentType()) && type.getComponentType() != edgeClass) {
+                counts.merge(type.getComponentType(), 2, Integer::sum);
+            } else if (isUserType(type) && type != edgeClass) {
+                counts.merge(type, 1, Integer::sum);
             }
         }
-        for (Map.Entry<Class<?>, Integer> e : counts.entrySet()) {
-            if (e.getValue() == 2) {
-                return e.getKey();
+        for (Map.Entry<Class<?>, Integer> entry : counts.entrySet()) {
+            if (entry.getValue() == 2) {
+                return entry.getKey();
             }
         }
         return null;
     }
 
     private static Object[] endpoints(Object edge) {
-        Class<?> vt = endpointType(edge.getClass());
+        Class<?> vertexType = endpointType(edge.getClass());
         List<Object> ends = new ArrayList<>();
-        for (Field f : StructureReader.fields(edge.getClass())) {
-            Object v = StructureReader.get(f, edge);
-            if (v == null) {
+        for (Field field : StructureReader.fields(edge.getClass())) {
+            Object value = StructureReader.get(field, edge);
+            if (value == null) {
                 continue;
             }
-            if (f.getType().isArray() && f.getType().getComponentType() == vt) {
-                ends.addAll(arrayElements(v, true));
-            } else if (f.getType() == vt) {
-                ends.add(v);
+            if (field.getType().isArray() && field.getType().getComponentType() == vertexType) {
+                ends.addAll(arrayElements(value, true));
+            } else if (field.getType() == vertexType) {
+                ends.add(value);
             }
         }
         return ends.size() == 2 && ends.get(0) != null && ends.get(1) != null ? ends.toArray() : null;
     }
 
-    private static boolean isUserType(Class<?> k) {
-        return k != null && !k.isPrimitive() && !k.isArray() && !k.getName().startsWith("java.") && k != Object.class;
+    private static boolean isUserType(Class<?> type) {
+        return type != null && !type.isPrimitive() && !type.isArray() && !type.getName().startsWith("java.") && type != Object.class;
     }
 
     /** Das Gewicht: das erste Zahlattribut (bevorzugt mit passendem Namen) oder null. */
-    static Double weight(Object o) {
+    static Double weight(Object edge) {
         Double first = null;
-        for (Field f : StructureReader.fields(o.getClass())) {
-            Class<?> t = f.getType();
-            boolean number = t == double.class || t == int.class || t == float.class || t == long.class
-                || Number.class.isAssignableFrom(t);
-            if (!number) {
+        for (Field field : StructureReader.fields(edge.getClass())) {
+            Class<?> type = field.getType();
+            boolean isNumber = type == double.class || type == int.class || type == float.class || type == long.class
+                || Number.class.isAssignableFrom(type);
+            if (!isNumber) {
                 continue;
             }
-            Object v = StructureReader.get(f, o);
-            if (!(v instanceof Number n)) {
+            Object value = StructureReader.get(field, edge);
+            if (!(value instanceof Number number)) {
                 continue;
             }
-            if (StructureReader.nameHint(f.getName(), "weight", "gewicht", "kosten", "cost", "laenge", "länge",
+            if (StructureReader.nameHint(field.getName(), "weight", "gewicht", "kosten", "cost", "laenge", "länge",
                 "distanz", "entfernung", "km")) {
-                return n.doubleValue();
+                return number.doubleValue();
             }
             if (first == null) {
-                first = n.doubleValue();
+                first = number.doubleValue();
             }
         }
         return first;
     }
 
     /** Die Markierung: ein boolean-Attribut, bevorzugt mit Namen wie mark, markiert, besucht, visited. */
-    static boolean isMarked(Object o) {
-        if (o == null || o instanceof String || o instanceof Number) {
+    static boolean isMarked(Object object) {
+        if (object == null || object instanceof String || object instanceof Number) {
             return false;
         }
         Boolean first = null;
-        for (Field f : StructureReader.fields(o.getClass())) {
-            if (f.getType() != boolean.class && f.getType() != Boolean.class) {
+        for (Field field : StructureReader.fields(object.getClass())) {
+            if (field.getType() != boolean.class && field.getType() != Boolean.class) {
                 continue;
             }
-            Object v = StructureReader.get(f, o);
-            boolean b = Boolean.TRUE.equals(v);
-            if (StructureReader.nameHint(f.getName(), "mark", "besucht", "visit", "erledigt", "done")) {
-                return b;
+            Object value = StructureReader.get(field, object);
+            boolean marked = Boolean.TRUE.equals(value);
+            if (StructureReader.nameHint(field.getName(), "mark", "besucht", "visit", "erledigt", "done")) {
+                return marked;
             }
             if (first == null) {
-                first = b;
+                first = marked;
             }
         }
         return first != null && first;
@@ -604,58 +616,58 @@ final class GraphReader {
     // Sammlungen
 
     /** Die Elemente einer Sammlung (java.util, Feld oder verkettete Liste), sonst null. */
-    static List<Object> elements(Object v) {
-        if (v == null) {
+    static List<Object> elements(Object value) {
+        if (value == null) {
             return null;
         }
-        if (v instanceof Collection<?> c) {
-            return new ArrayList<>(c);
+        if (value instanceof Collection<?> collection) {
+            return new ArrayList<>(collection);
         }
-        if (v.getClass().isArray()) {
-            return v.getClass().getComponentType().isPrimitive() ? null : arrayElements(v, false);
+        if (value.getClass().isArray()) {
+            return value.getClass().getComponentType().isPrimitive() ? null : arrayElements(value, false);
         }
-        if (v instanceof Map<?, ?> || !isUserType(v.getClass())) {
+        if (value instanceof Map<?, ?> || !isUserType(value.getClass())) {
             return null;
         }
         // eine verkettete Liste wie die Abiturklasse List: hat Zeiger auf Knoten
         boolean linked = false;
-        for (Field f : StructureReader.fields(v.getClass())) {
-            if (StructureReader.isNodeType(f.getType(), v.getClass()) && f.getType() != v.getClass()) {
+        for (Field field : StructureReader.fields(value.getClass())) {
+            if (StructureReader.isNodeType(field.getType(), value.getClass()) && field.getType() != value.getClass()) {
                 linked = true;
             }
         }
         if (!linked) {
             return null;
         }
-        StructureReader.Linear r = StructureReader.readLinear(v);
-        return r.problem == null ? new ArrayList<>(r.contents) : null;
+        StructureReader.Linear linear = StructureReader.readLinear(value);
+        return linear.problem == null ? new ArrayList<>(linear.contents) : null;
     }
 
-    private static List<Object> arrayElements(Object a, boolean keepNulls) {
+    private static List<Object> arrayElements(Object array, boolean keepNulls) {
         List<Object> out = new ArrayList<>();
-        int n = Array.getLength(a);
-        for (int i = 0; i < n; i++) {
-            Object o = Array.get(a, i);
-            if (o != null || keepNulls) {
-                out.add(o);
+        int length = Array.getLength(array);
+        for (int i = 0; i < length; i++) {
+            Object element = Array.get(array, i);
+            if (element != null || keepNulls) {
+                out.add(element);
             }
         }
         return out;
     }
 
-    private static Object firstNonNull(List<Object> l) {
-        for (Object o : l) {
-            if (o != null) {
-                return o;
+    private static Object firstNonNull(List<Object> list) {
+        for (Object element : list) {
+            if (element != null) {
+                return element;
             }
         }
         return null;
     }
 
-    static String format(double w) {
-        if (w == Math.rint(w) && Math.abs(w) < 1e9) {
-            return String.valueOf((long) w);
+    static String format(double weight) {
+        if (weight == Math.rint(weight) && Math.abs(weight) < 1e9) {
+            return String.valueOf((long) weight);
         }
-        return String.format(Locale.ROOT, "%.2f", w).replaceAll("0+$", "");
+        return String.format(Locale.ROOT, "%.2f", weight).replaceAll("0+$", "");
     }
 }
