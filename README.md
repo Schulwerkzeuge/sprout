@@ -112,8 +112,9 @@ daneben nimmt sie ihm wieder.
 Unter jeder Welt liegt eine Leiste: **Anhalten/Weiter** und **Einzelschritt** steuern den Takt,
 **Zeitlupe** verlangsamt ihn, der **Inspektor** blendet die Umrisse aller Figuren ein und zeigt
 nach einem Klick auf eine Figur ihre Klasse, Lage und alle eigenen Attribute – auch während das
-Programm läuft. Rechts steht die Größe der Welt. Mit `-Dsprout.tools=false` lässt sich die Leiste
-ausblenden.
+Programm läuft. Rechts stehen die Größe der Welt und die Lage der Maus in der Welt, z. B. „Maus (312|145)“,
+so wie `Mouse.getX()` und `Mouse.getY()` sie liefern; damit lassen sich Koordinaten für das eigene
+Programm einfach ablesen. Mit `-Dsprout.tools=false` lässt sich die Leiste ausblenden.
 
 Das Fenster lässt sich beliebig groß ziehen und unter Windows neben BlueJ kacheln. Die Welt wird dann
 passend vergrößert oder verkleinert, ohne verzerrt zu werden; die Leiste zeigt den Maßstab, z. B.

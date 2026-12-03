@@ -172,6 +172,8 @@ public final class Java2DBackend implements Backend {
         private final JLabel status = new JLabel();
         /** Größe der Welt und, falls verkleinert oder vergrößert, der Maßstab der Anzeige. */
         private final JLabel size = new JLabel();
+        /** Wo die Maus gerade in der Welt ist; leer, wenn sie nicht über der Welt ist. */
+        private final JLabel mouse = new JLabel();
         private final View view;
 
         Toolbar(Scene scene, View view) {
@@ -192,6 +194,16 @@ public final class Java2DBackend implements Backend {
             size.setForeground(status.getForeground());
             size.setToolTipText("Größe der Welt in Pixeln; die Prozentangabe zeigt, wie groß sie gerade angezeigt wird");
             add(size);
+            mouse.setFont(status.getFont());
+            mouse.setForeground(status.getForeground());
+            mouse.setBorder(size.getBorder());
+            mouse.setToolTipText("Lage der Maus in der Welt, so wie Mouse.getX() und Mouse.getY() sie liefern");
+            // feste Breite für die längste Angabe, damit die Leiste beim Bewegen der Maus nicht springt
+            FontMetrics metrics = mouse.getFontMetrics(mouse.getFont());
+            Insets padding = mouse.getInsets();
+            mouse.setPreferredSize(new Dimension(metrics.stringWidth("Maus (4000|4000)") + padding.left + padding.right + 4,
+                metrics.getHeight()));
+            add(mouse);
             run.addActionListener(e -> {
                 scene.setRunning(!scene.isRunning());
                 view.requestFocusInWindow();
@@ -248,6 +260,10 @@ public final class Java2DBackend implements Backend {
             if (!text.equals(status.getText())) {
                 status.setText(text);
             }
+            String mouseText = view.mouseDescription();
+            if (!mouseText.equals(mouse.getText())) {
+                mouse.setText(mouseText);
+            }
             String sizeText = "Welt " + scene.width() + " × " + scene.height() + view.scaleDescription();
             if (!sizeText.equals(size.getText())) {
                 size.setText(sizeText);
@@ -271,6 +287,9 @@ public final class Java2DBackend implements Backend {
         private double scale = 1;
         private double offsetX;
         private double offsetY;
+        /** Letzte Mausposition in Weltkoordinaten; NaN, wenn die Maus nicht über der Zeichenfläche ist. */
+        private volatile double mouseWorldX = Double.NaN;
+        private volatile double mouseWorldY = Double.NaN;
 
         void setInspecting(boolean on) {
             inspecting = on;
@@ -313,12 +332,20 @@ public final class Java2DBackend implements Backend {
             MouseAdapter mouse = new MouseAdapter() {
                 @Override
                 public void mouseMoved(MouseEvent e) {
+                    remember(e);
                     scene.mouseMoved(worldX(e), worldY(e));
                 }
 
                 @Override
                 public void mouseDragged(MouseEvent e) {
+                    remember(e);
                     scene.mouseMoved(worldX(e), worldY(e));
+                }
+
+                @Override
+                public void mouseExited(MouseEvent e) {
+                    mouseWorldX = Double.NaN;
+                    mouseWorldY = Double.NaN;
                 }
 
                 @Override
@@ -363,6 +390,19 @@ public final class Java2DBackend implements Backend {
             scale = fit >= 1 && fit < SNAP_TO_ORIGINAL ? 1 : Math.max(fit, MIN_SCALE);
             offsetX = Math.max(0, (getWidth() - scene.width() * scale) / 2);
             offsetY = Math.max(0, (getHeight() - scene.height() * scale) / 2);
+        }
+
+        private void remember(MouseEvent e) {
+            mouseWorldX = worldX(e);
+            mouseWorldY = worldY(e);
+        }
+
+        /** Für die Bedienleiste: z. B. "Maus (312|145)"; leer, wenn die Maus nicht über der Welt ist. */
+        String mouseDescription() {
+            double x = mouseWorldX;
+            double y = mouseWorldY;
+            boolean overWorld = x >= 0 && y >= 0 && x < scene.width() && y < scene.height(); // false bei NaN
+            return overWorld ? "Maus (" + (int) x + "|" + (int) y + ")" : "";
         }
 
         /** Für die Bedienleiste: leer bei 100 %, sonst z. B. " · 120 %". */

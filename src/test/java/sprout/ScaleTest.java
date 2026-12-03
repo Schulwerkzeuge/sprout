@@ -5,8 +5,8 @@ import java.awt.event.InputEvent;
 import javax.swing.*;
 
 /**
- * Prüft mit echter Maus, dass Klicks im vergrößerten und verkleinerten Fenster die richtige Figur treffen und
- * Mouse.getX() Weltkoordinaten liefert. Braucht eine Anzeige mit 1024 × 768 Pixeln, z. B.
+ * Prüft mit echter Maus, dass Klicks im vergrößerten und verkleinerten Fenster die richtige Figur treffen,
+ * Mouse.getX() Weltkoordinaten liefert und die Bedienleiste dieselbe Mausposition anzeigt. Braucht eine Anzeige mit 1024 × 768 Pixeln, z. B.
  * {@code xvfb-run -s "-screen 0 1024x768x24" java -cp … sprout.ScaleTest build/fensterbilder}.
  */
 public class ScaleTest {
@@ -52,6 +52,21 @@ public class ScaleTest {
         System.exit(fehler);
     }
 
+    /** Der Text der Mausanzeige in der Bedienleiste. */
+    static String mausAnzeige(JFrame f) {
+        java.util.ArrayDeque<Component> offen = new java.util.ArrayDeque<>(java.util.List.of(f.getContentPane()));
+        while (!offen.isEmpty()) {
+            Component c = offen.pop();
+            if (c instanceof JLabel l && l.getText().startsWith("Maus")) {
+                return l.getText();
+            }
+            if (c instanceof Container k) {
+                offen.addAll(java.util.List.of(k.getComponents()));
+            }
+        }
+        return "(keine Mausanzeige)";
+    }
+
     static JFrame rahmen() {
         for (Window w : Window.getWindows()) if (w.isShowing() && w instanceof JFrame jf) return jf;
         throw new IllegalStateException("kein Fenster");
@@ -77,19 +92,21 @@ public class ScaleTest {
         robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK);
         Thread.sleep(400);
         double mx = Mouse.getX(), my = Mouse.getY();
+        String anzeige = mausAnzeige(f);
+        String erwartet = "Maus (" + (int) mx + "|" + (int) my + ")";
         Point q = bildschirm(f, w, zwei.getX(), zwei.getY());
         robot.mouseMove(q.x, q.y);
         robot.mousePress(InputEvent.BUTTON1_DOWN_MASK);
         robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK);
         Thread.sleep(400);
         boolean ok = eins.klicks == vorherEins + 1 && zwei.klicks == vorherZwei + 1
-            && Math.abs(mx - eins.getX()) < 3 && Math.abs(my - eins.getY()) < 3;
+            && Math.abs(mx - eins.getX()) < 3 && Math.abs(my - eins.getY()) < 3 && anzeige.equals(erwartet);
         // Bildschirmfoto des Fensters
         java.awt.Rectangle r = f.getBounds();
         javax.imageio.ImageIO.write(robot.createScreenCapture(r), "png", new java.io.File(bild));
-        System.out.printf("%-12s Fenster %4d × %-4d Klicks %d/%d  Maus in der Welt (%.1f|%.1f), erwartet (%.0f|%.0f)  %s%n",
+        System.out.printf("%-12s Fenster %4d × %-4d Klicks %d/%d  Maus in der Welt (%.1f|%.1f), erwartet (%.0f|%.0f)  Leiste \"%s\"  %s%n",
             name, f.getWidth(), f.getHeight(), eins.klicks - vorherEins, zwei.klicks - vorherZwei, mx, my, eins.getX(), eins.getY(),
-            ok ? "ok" : "FEHLER");
+            anzeige, ok ? "ok" : "FEHLER");
         return ok ? 0 : 1;
     }
 }
