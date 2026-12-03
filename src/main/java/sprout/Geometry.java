@@ -93,6 +93,14 @@ final class Geometry {
         final double r;
         final double[] xs;
         final double[] ys;
+        /**
+         * Das kleinste achsenparallele Rechteck um den Teil. Liegen zwei solche Rechtecke getrennt, berühren
+         * sich die Teile sicher nicht; das ist der häufigste Fall und spart die genaue Rechnung.
+         */
+        final double minX;
+        final double minY;
+        final double maxX;
+        final double maxY;
 
         private Part(boolean circle, double cx, double cy, double r, double[] xs, double[] ys) {
             this.circle = circle;
@@ -101,6 +109,27 @@ final class Geometry {
             this.r = r;
             this.xs = xs;
             this.ys = ys;
+            if (circle) {
+                minX = cx - r;
+                minY = cy - r;
+                maxX = cx + r;
+                maxY = cy + r;
+            } else {
+                double left = xs[0];
+                double top = ys[0];
+                double right = xs[0];
+                double bottom = ys[0];
+                for (int i = 1; i < xs.length; i++) {
+                    left = Math.min(left, xs[i]);
+                    top = Math.min(top, ys[i]);
+                    right = Math.max(right, xs[i]);
+                    bottom = Math.max(bottom, ys[i]);
+                }
+                minX = left;
+                minY = top;
+                maxX = right;
+                maxY = bottom;
+            }
         }
 
         static Part circle(Transform t, double radius) {
@@ -141,6 +170,9 @@ final class Geometry {
 
     /** Zwei Kreise vergleichen die Mittelpunktsabstände, sonst entscheiden die Kanten (siehe separated). */
     static boolean touches(Part p, Part q) {
+        if (p.maxX < q.minX || q.maxX < p.minX || p.maxY < q.minY || q.maxY < p.minY) {
+            return false; // die umgebenden Rechtecke liegen getrennt
+        }
         if (p.circle && q.circle) {
             return sq(p.cx - q.cx) + sq(p.cy - q.cy) <= sq(p.r + q.r);
         }

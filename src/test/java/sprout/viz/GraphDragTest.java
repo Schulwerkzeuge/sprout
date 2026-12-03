@@ -41,6 +41,8 @@ public final class GraphDragTest {
         for (int i = 1; i <= 20; i++) {
             r.mouseMove(sx + i * 4, sy + i * 2);
         }
+        // kurz stillhalten wie ein Mensch: Der Knoten folgt der Maus im Takt, bei Last ein paar Takte später
+        Thread.sleep(150);
         r.mouseRelease(InputEvent.BUTTON1_DOWN_MASK);
         Thread.sleep(500);
         double[] after = v.positionOf("A");

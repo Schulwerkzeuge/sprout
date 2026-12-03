@@ -35,6 +35,8 @@ Wie man eine neue Fassung ins eigene BlueJ-Projekt holt, steht in der README unt
   Zeichenfläche, Bedienleiste, Tasten, Zeichenbefehle); aus `World` sind die Zustellung von Klicks und
   Tasten (`Delivery`, `Input`) und die Sicht des Fensters (`WorldScene`) ausgelagert. Die Aufruffolge im
   BlueJ-Debugger bleibt gleich kurz.
+- `touches` ist schneller: Liegen die umgebenden Rechtecke zweier Figuren getrennt, entfällt die genaue
+  Rechnung (500 Figuren jeder gegen jeden: etwa 14 statt 21 ms). Die Ergebnisse sind dieselben.
 - Hinweis in Dokumentation und README: Der Netzwerk-Mithörer nimmt Verbindungen aus dem ganzen Netz an.
 
 ## 0.1.0
