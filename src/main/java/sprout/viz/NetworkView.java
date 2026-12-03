@@ -274,7 +274,7 @@ public class NetworkView extends Group implements Refreshable {
                 listener.close();
             }
         } catch (IOException e) {
-            // schon geschlossen
+            // Schließen scheitert nur, wenn der Port schon zu ist; dann ist nichts mehr zu tun
         }
     }
 
@@ -371,7 +371,7 @@ public class NetworkView extends Group implements Refreshable {
                 out.println(line);
             }
         } catch (IOException | InterruptedException e) {
-            // Verbindung beendet
+            // die andere Seite hat die Verbindung beendet; aufgeräumt wird im finally-Block
         } finally {
             if (toServer) {
                 record(new Event(clientIndex, true, "trennt die Verbindung", EventKind.DISCONNECTED));
@@ -401,7 +401,7 @@ public class NetworkView extends Group implements Refreshable {
         try {
             socket.close();
         } catch (IOException e) {
-            // egal
+            // die Verbindung ist ohnehin am Ende; ein Fehler beim Schließen ändert daran nichts
         }
     }
 

@@ -1,6 +1,8 @@
 package sprout;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -14,6 +16,10 @@ final class Colors {
     static final int OPAQUE = 0xff000000;
     /** So viele verschiedene Farbtexte merkt sich der Zwischenspeicher höchstens. */
     private static final int CACHE_LIMIT = 4096;
+    /** Vorgeschlagen werden nur Namen, die sich höchstens in so vielen Buchstaben unterscheiden ("gren" → "green"). */
+    private static final int MAX_TYPING_ERRORS = 2;
+    /** Höchstens so viele Vorschläge in einer Fehlermeldung. */
+    private static final int MAX_SUGGESTIONS = 3;
 
     private static final Map<String, Integer> NAMES = new LinkedHashMap<>();
     private static final Map<String, String> GERMAN = new LinkedHashMap<>();
@@ -125,31 +131,31 @@ final class Colors {
         if (color == null) {
             throw new IllegalArgumentException("Es wurde keine Farbe angegeben (null). Beispiel: \"red\".");
         }
-        String c = color.trim().toLowerCase();
-        if (c.equals("none") || c.equals("transparent")) {
+        String name = color.trim().toLowerCase();
+        if (name.equals("none") || name.equals("transparent")) {
             return NONE;
         }
-        if (c.startsWith("#")) {
-            if (c.length() == 7) {
+        if (name.startsWith("#")) {
+            if (name.length() == "#RRGGBB".length()) {
                 try {
-                    return 0xff000000 | Integer.parseInt(c.substring(1), 16);
+                    return OPAQUE | Integer.parseInt(name.substring(1), 16);
                 } catch (NumberFormatException e) {
-                    // unten gemeldet
+                    // keine Hexziffern: Meldung direkt darunter
                 }
             }
             throw new IllegalArgumentException("\"" + color + "\" ist kein gültiger Hexwert. "
                 + "Ein Hexwert hat genau sechs Stellen aus 0–9 und A–F, z. B. \"#FF8800\".");
         }
-        if (c.startsWith("rgb(") && c.endsWith(")")) {
-            return parseRgbText(color, c);
+        if (name.startsWith("rgb(") && name.endsWith(")")) {
+            return parseRgbText(color, name);
         }
-        Integer argb = NAMES.get(c);
+        Integer argb = NAMES.get(name);
         if (argb != null) {
             return argb;
         }
-        String hint = GERMAN.get(c);
+        String hint = GERMAN.get(name);
         if (hint == null) {
-            hint = closestName(c);
+            hint = similarNames(name);
         }
         if (hint != null) {
             throw new IllegalArgumentException("Die Farbe \"" + color + "\" ist unbekannt. Meintest du \"" + hint + "\"?");
@@ -166,7 +172,7 @@ final class Colors {
                 return rgb(Integer.parseInt(parts[0].trim()), Integer.parseInt(parts[1].trim()),
                     Integer.parseInt(parts[2].trim()));
             } catch (NumberFormatException e) {
-                // unten gemeldet
+                // keine ganzen Zahlen: Meldung direkt darunter
             }
         }
         throw new IllegalArgumentException("\"" + original + "\" ist keine gültige Farbe. "
@@ -201,44 +207,47 @@ final class Colors {
     }
 
     /** Ein Tippfehler wie "gren" wird mit den ähnlichsten Namen beantwortet (höchstens zwei Zeichen Abstand). */
-    private static String closestName(String c) {
-        int best = 3;
-        StringBuilder names = new StringBuilder();
-        int count = 0;
+    /**
+     * Die bekannten Farbnamen, die dem Tippfehler am nächsten kommen, z. B. "green" für "gren"; mehrere durch
+     * „oder“ verbunden. null, wenn keiner nah genug ist.
+     */
+    private static String similarNames(String typed) {
+        int bestDistance = MAX_TYPING_ERRORS + 1;
+        List<String> best = new ArrayList<>();
         for (String name : NAMES.keySet()) {
-            int d = distance(c, name);
-            if (d < best) {
-                best = d;
-                names.setLength(0);
-                count = 0;
+            int distance = editDistance(typed, name);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best.clear();
             }
-            if (d == best && count < 3) {
-                if (count > 0) {
-                    names.append("\" oder \"");
-                }
-                names.append(name);
-                count++;
+            if (distance == bestDistance && best.size() < MAX_SUGGESTIONS) {
+                best.add(name);
             }
         }
-        return count == 0 ? null : names.toString();
+        return best.isEmpty() ? null : String.join("\" oder \"", best);
     }
 
-    private static int distance(String a, String b) {
-        int[] prev = new int[b.length() + 1];
-        int[] cur = new int[b.length() + 1];
+    /**
+     * Levenshtein-Abstand: wie viele Buchstaben man mindestens einfügen, löschen oder ersetzen muss, um aus a
+     * das Wort b zu machen. Berechnet Zeile für Zeile; previous[j] ist der Abstand von a bis zum vorigen
+     * Buchstaben zu den ersten j Buchstaben von b.
+     */
+    private static int editDistance(String a, String b) {
+        int[] previous = new int[b.length() + 1];
+        int[] current = new int[b.length() + 1];
         for (int j = 0; j <= b.length(); j++) {
-            prev[j] = j;
+            previous[j] = j;
         }
         for (int i = 1; i <= a.length(); i++) {
-            cur[0] = i;
+            current[0] = i;
             for (int j = 1; j <= b.length(); j++) {
-                int cost = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
-                cur[j] = Math.min(Math.min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost);
+                int replace = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+                current[j] = Math.min(Math.min(current[j - 1] + 1, previous[j] + 1), previous[j - 1] + replace);
             }
-            int[] t = prev;
-            prev = cur;
-            cur = t;
+            int[] swap = previous;
+            previous = current;
+            current = swap;
         }
-        return prev[b.length()];
+        return previous[b.length()];
     }
 }

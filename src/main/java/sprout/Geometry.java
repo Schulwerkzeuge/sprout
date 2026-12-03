@@ -9,10 +9,21 @@ import java.util.List;
  */
 final class Geometry {
 
+    /**
+     * Rechenungenauigkeit, unterhalb der ein Kreuzprodukt als 0 gilt: Liegt ein Punkt genau auf einer Kante,
+     * soll er als innen zählen, auch wenn Rundungsfehler ein winziges Vorzeichen erzeugen.
+     */
+    private static final double ROUNDING_TOLERANCE = 1e-9;
+    /** Eine Strecke hat keine Fläche; ein Klick zählt als Treffer, wenn er höchstens so weit daneben liegt. */
+    private static final double LINE_HIT_DISTANCE = 0.5;
+
     private Geometry() {
     }
 
-    /** Eine affine Abbildung: x' = a x + c y + e, y' = b x + d y + f. */
+    /**
+     * Eine affine Abbildung: x' = a x + c y + e, y' = b x + d y + f. Die Buchstaben sind dieselben wie in
+     * {@code java.awt.geom.AffineTransform} und in SVG; a bis d drehen und skalieren, e und f verschieben.
+     */
     static final class Transform {
         final double a;
         final double b;
@@ -32,15 +43,21 @@ final class Geometry {
 
         static final Transform IDENTITY = new Transform(1, 0, 0, 1, 0, 0);
 
-        /** Verschieben, dann drehen (Grad, Uhrzeigersinn bei y nach unten), dann skalieren. */
+        /**
+         * Die Abbildung einer Figur: einen Punkt in ihrem eigenen Koordinatensystem erst skalieren, dann um den
+         * Ursprung drehen (Grad, Uhrzeigersinn bei y nach unten), dann nach (x|y) verschieben.
+         */
         static Transform of(double x, double y, double rotationDegrees, double scale) {
-            double r = Math.toRadians(rotationDegrees);
-            double cos = Math.cos(r) * scale;
-            double sin = Math.sin(r) * scale;
+            double radians = Math.toRadians(rotationDegrees);
+            double cos = Math.cos(radians) * scale;
+            double sin = Math.sin(radians) * scale;
             return new Transform(cos, sin, -sin, cos, x, y);
         }
 
-        /** this nach other: erst other, dann this. */
+        /**
+         * Die Hintereinanderausführung: erst inner, dann this. So wird aus der Abbildung einer Figur in einer
+         * Gruppe und der Abbildung der Gruppe die Abbildung in die Welt.
+         */
         Transform then(Transform inner) {
             return new Transform(
                 a * inner.a + c * inner.b,
@@ -59,13 +76,16 @@ final class Geometry {
             return b * px + d * py + f;
         }
 
-        /** Gleichmäßiger Maßstab dieser Abbildung. */
+        /** Gleichmäßiger Maßstab dieser Abbildung (die Wurzel der Determinante, weil sie Flächen misst). */
         double scale() {
             return Math.sqrt(Math.abs(a * d - b * c));
         }
     }
 
-    /** Ein Teil eines Umrisses: Kreis oder konvexes Vieleck (zwei Punkte = Strecke). */
+    /**
+     * Ein Teil eines Umrisses in Weltkoordinaten: Kreis (Mittelpunkt cx|cy, Radius r) oder konvexes Vieleck
+     * (Ecken xs|ys der Reihe nach; zwei Ecken bilden eine Strecke).
+     */
     static final class Part {
         final boolean circle;
         final double cx;
@@ -98,9 +118,10 @@ final class Geometry {
         }
     }
 
-    static boolean touches(List<Part> a, List<Part> b) {
-        for (Part p : a) {
-            for (Part q : b) {
+    /** Zwei Umrisse berühren sich, wenn sich irgendein Teil des einen mit irgendeinem Teil des anderen berührt. */
+    static boolean touches(List<Part> first, List<Part> second) {
+        for (Part p : first) {
+            for (Part q : second) {
                 if (touches(p, q)) {
                     return true;
                 }
@@ -118,6 +139,7 @@ final class Geometry {
         return false;
     }
 
+    /** Zwei Kreise vergleichen die Mittelpunktsabstände, sonst entscheiden die Kanten (siehe separated). */
     static boolean touches(Part p, Part q) {
         if (p.circle && q.circle) {
             return sq(p.cx - q.cx) + sq(p.cy - q.cy) <= sq(p.r + q.r);
@@ -131,88 +153,105 @@ final class Geometry {
         return !separated(p, q) && !separated(q, p);
     }
 
-    private static boolean circlePolygon(Part c, Part poly) {
-        if (poly.xs.length > 2 && insidePolygon(poly, c.cx, c.cy)) {
+    /** Kreis und Vieleck berühren sich, wenn der Mittelpunkt innen liegt oder eine Kante nah genug ist. */
+    private static boolean circlePolygon(Part circle, Part polygon) {
+        if (polygon.xs.length > 2 && insidePolygon(polygon, circle.cx, circle.cy)) {
             return true;
         }
-        int n = poly.xs.length;
-        for (int i = 0; i < n; i++) {
-            int j = (i + 1) % n;
-            if (distanceToSegment(c.cx, c.cy, poly.xs[i], poly.ys[i], poly.xs[j], poly.ys[j]) <= c.r) {
+        int corners = polygon.xs.length;
+        for (int i = 0; i < corners; i++) {
+            int next = (i + 1) % corners;
+            double distance = distanceToSegment(circle.cx, circle.cy, polygon.xs[i], polygon.ys[i], polygon.xs[next], polygon.ys[next]);
+            if (distance <= circle.r) {
                 return true;
             }
         }
         return false;
     }
 
-    /** Trennachsensatz: Gibt es eine Kantennormale von p, auf der sich p und q nicht überlappen? */
+    /**
+     * Trennachsensatz: Zwei konvexe Vielecke berühren sich nicht, wenn es eine Richtung gibt, in der ihre
+     * „Schatten“ (Projektionen) nicht überlappen. Es genügt, die Senkrechten auf die Kanten zu prüfen. Diese
+     * Methode prüft die Kanten von p; touches ruft sie auch umgekehrt auf.
+     */
     private static boolean separated(Part p, Part q) {
-        int n = p.xs.length;
-        for (int i = 0; i < n; i++) {
-            int j = (i + 1) % n;
-            double nx = p.ys[j] - p.ys[i];
-            double ny = p.xs[i] - p.xs[j];
-            if (nx == 0 && ny == 0) {
-                continue;
+        int corners = p.xs.length;
+        for (int i = 0; i < corners; i++) {
+            int next = (i + 1) % corners;
+            double normalX = p.ys[next] - p.ys[i];
+            double normalY = p.xs[i] - p.xs[next];
+            if (normalX == 0 && normalY == 0) {
+                continue; // zwei gleiche Ecken: keine Kante
             }
-            double[] a = project(p, nx, ny);
-            double[] b = project(q, nx, ny);
-            if (a[1] < b[0] || b[1] < a[0]) {
+            if (shadowsApart(p, q, normalX, normalY)) {
                 return true;
             }
-            if (n == 2) {
-                // Strecke: zusätzlich die Richtung der Strecke selbst prüfen
-                double[] a2 = project(p, -ny, nx);
-                double[] b2 = project(q, -ny, nx);
-                if (a2[1] < b2[0] || b2[1] < a2[0]) {
-                    return true;
-                }
-                break;
+            if (corners == 2) {
+                // eine Strecke hat nur eine Kante: zusätzlich in Richtung der Strecke selbst prüfen
+                return shadowsApart(p, q, -normalY, normalX);
             }
         }
         return false;
     }
 
+    /** Ob die Projektionen von p und q auf die Richtung (dirX|dirY) einen Abstand haben. */
+    private static boolean shadowsApart(Part p, Part q, double dirX, double dirY) {
+        double[] shadowP = project(p, dirX, dirY);
+        double[] shadowQ = project(q, dirX, dirY);
+        return shadowP[1] < shadowQ[0] || shadowQ[1] < shadowP[0];
+    }
+
+    /** Kleinster und größter Wert der Ecken in Richtung (nx|ny), also der „Schatten“ des Vielecks. */
     private static double[] project(Part p, double nx, double ny) {
         double min = Double.POSITIVE_INFINITY;
         double max = Double.NEGATIVE_INFINITY;
         for (int i = 0; i < p.xs.length; i++) {
-            double v = p.xs[i] * nx + p.ys[i] * ny;
-            min = Math.min(min, v);
-            max = Math.max(max, v);
+            double value = p.xs[i] * nx + p.ys[i] * ny;
+            min = Math.min(min, value);
+            max = Math.max(max, value);
         }
         return new double[] {min, max};
     }
 
+    /**
+     * Liegt der Punkt in einem konvexen Vieleck? Läuft man die Kanten der Reihe nach ab, liegt ein Punkt im
+     * Inneren immer auf derselben Seite, je nach Umlaufrichtung immer links oder immer rechts. Auf welcher Seite,
+     * verrät das Vorzeichen des Kreuzprodukts aus Kante und Richtung zum Punkt. Kommen beide Vorzeichen vor,
+     * liegt der Punkt außen.
+     */
     private static boolean insidePolygon(Part p, double x, double y) {
-        int n = p.xs.length;
-        if (n < 3) {
-            return distanceToSegment(x, y, p.xs[0], p.ys[0], p.xs[1], p.ys[1]) <= 0.5;
+        int corners = p.xs.length;
+        if (corners < 3) {
+            return distanceToSegment(x, y, p.xs[0], p.ys[0], p.xs[1], p.ys[1]) <= LINE_HIT_DISTANCE;
         }
-        boolean positive = false;
-        boolean negative = false;
-        for (int i = 0; i < n; i++) {
-            int j = (i + 1) % n;
-            double cross = (p.xs[j] - p.xs[i]) * (y - p.ys[i]) - (p.ys[j] - p.ys[i]) * (x - p.xs[i]);
-            if (cross > 1e-9) {
-                positive = true;
-            } else if (cross < -1e-9) {
-                negative = true;
+        boolean leftOfSomeEdge = false;
+        boolean rightOfSomeEdge = false;
+        for (int i = 0; i < corners; i++) {
+            int next = (i + 1) % corners;
+            double cross = (p.xs[next] - p.xs[i]) * (y - p.ys[i]) - (p.ys[next] - p.ys[i]) * (x - p.xs[i]);
+            if (cross > ROUNDING_TOLERANCE) {
+                leftOfSomeEdge = true;
+            } else if (cross < -ROUNDING_TOLERANCE) {
+                rightOfSomeEdge = true;
             }
         }
-        return !(positive && negative);
+        return !(leftOfSomeEdge && rightOfSomeEdge);
     }
 
+    /**
+     * Abstand des Punkts (px|py) von der Strecke zwischen (x1|y1) und (x2|y2). t gibt an, wo auf der Strecke der
+     * nächste Punkt liegt (0 am Anfang, 1 am Ende); liegt er außerhalb, zählt der nähere Endpunkt.
+     */
     static double distanceToSegment(double px, double py, double x1, double y1, double x2, double y2) {
         double dx = x2 - x1;
         double dy = y2 - y1;
-        double len2 = dx * dx + dy * dy;
-        double t = len2 == 0 ? 0 : ((px - x1) * dx + (py - y1) * dy) / len2;
+        double lengthSquared = dx * dx + dy * dy;
+        double t = lengthSquared == 0 ? 0 : ((px - x1) * dx + (py - y1) * dy) / lengthSquared;
         t = Math.max(0, Math.min(1, t));
         return Math.sqrt(sq(px - (x1 + t * dx)) + sq(py - (y1 + t * dy)));
     }
 
-    private static double sq(double v) {
-        return v * v;
+    private static double sq(double value) {
+        return value * value;
     }
 }

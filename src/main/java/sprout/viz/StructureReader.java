@@ -400,7 +400,7 @@ final class StructureReader {
                     }
                 }
             } catch (ReflectiveOperationException | RuntimeException e) {
-                // nächste Möglichkeit
+                // diese Methode gibt es nicht oder sie scheitert: die nächste versuchen
             }
         }
         for (Field f : fields(o.getClass())) {
