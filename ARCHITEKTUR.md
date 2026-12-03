@@ -59,7 +59,8 @@ der Konstruktor einer eigenen Figur noch läuft“.
 ### 4. Zeichnen: `spi/Painter.java`, `spi/Scene.java`, `java2d/Java2DBackend.java`
 
 `Painter` ist alles, was eine Zeichentechnik können muss. `Java2DBackend` setzt sie mit Swing um und baut
-das Fenster samt Bedienleiste. Wer eine andere Zeichentechnik anbinden will, fängt bei `spi/Backend.java` an.
+das Fenster samt Bedienleiste. Die Zeichenfläche (`View`) vergrößert oder verkleinert die Welt passend zum
+Fenster und rechnet Mauskoordinaten in Weltkoordinaten um; die Welt selbst weiß davon nichts. Wer eine andere Zeichentechnik anbinden will, fängt bei `spi/Backend.java` an.
 
 ### 5. Gruppen und Bedienelemente: `Group.java`, `Button.java`, `TextField.java`
 
@@ -92,7 +93,7 @@ mit den Abiturklassen ebenso wie mit Eigenbauten.
 | `src/test/java/sprout/viz/VizTests.java` | Erkennen von Datenstrukturen, Graphen, Datenbank, Netzwerk |
 | `src/test/java/sprout/Ansichtsvergleich.java` | Werkzeug für Umbauten an den Ansichten (siehe CONTRIBUTING.md) |
 | `src/doku/java/sprout/doku/Klassendoku.java` | erzeugt aus den Javadoc-Kommentaren die Übersicht für Lernende |
-| `InputTest`, `GraphDragTest`, `ViewClickTest` | Maus und Tastatur im echten Fenster; brauchen einen Bildschirm |
+| `InputTest`, `GraphDragTest`, `ViewClickTest`, `ScaleTest` | Maus und Tastatur im echten Fenster, auch vergrößert und verkleinert; brauchen einen Bildschirm |
 
 Die Testklassen im Standardpaket liegen in `src/test/varianten` (Eigenbauten in verschiedenen Stilen) und
 `beispiele/abitur` (Nachbau der Abiturklassen).

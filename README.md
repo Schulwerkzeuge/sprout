@@ -112,7 +112,13 @@ daneben nimmt sie ihm wieder.
 Unter jeder Welt liegt eine Leiste: **Anhalten/Weiter** und **Einzelschritt** steuern den Takt,
 **Zeitlupe** verlangsamt ihn, der **Inspektor** blendet die Umrisse aller Figuren ein und zeigt
 nach einem Klick auf eine Figur ihre Klasse, Lage und alle eigenen Attribute – auch während das
-Programm läuft. Mit `-Dsprout.tools=false` lässt sich die Leiste ausblenden.
+Programm läuft. Rechts steht die Größe der Welt. Mit `-Dsprout.tools=false` lässt sich die Leiste
+ausblenden.
+
+Das Fenster lässt sich beliebig groß ziehen und unter Windows neben BlueJ kacheln. Die Welt wird dann
+passend vergrößert oder verkleinert, ohne verzerrt zu werden; die Leiste zeigt den Maßstab, z. B.
+„Welt 1200 × 720 · 85 %“. Für das Programm ändert sich nichts: Koordinaten, `Mouse.getX()` und Klicks
+beziehen sich immer auf die Welt. Ist die Welt größer als der Bildschirm, startet das Fenster verkleinert.
 
 Feste Regeln: Koordinaten in Pixeln, Ursprung oben links, y nach unten. Figuren werden über
 ihren Mittelpunkt positioniert und erscheinen automatisch in der aktiven Welt. Positive Winkel
@@ -248,7 +254,8 @@ Start z. B. mit `java -cp sprout.jar beispiele/stufe2/Verkehr.java` (ab Java 25;
 Die Tests laufen ohne Fenster und brauchen keine weiteren Bibliotheken. `src/test/java/sprout/InputTest.java`
 prüft Tastatur und Maus im echten Fenster, `src/test/java/sprout/viz/GraphDragTest.java` das Verschieben
 von Knoten und `src/test/java/sprout/viz/ViewClickTest.java` das Umschalten per Klick ohne laufenden Takt
-(alle drei brauchen eine Anzeige).
+und `src/test/java/sprout/ScaleTest.java` Klicks im vergrößerten und verkleinerten Fenster (alle vier
+brauchen eine Anzeige).
 
 ## Aufbau
 

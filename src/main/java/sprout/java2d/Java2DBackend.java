@@ -10,7 +10,11 @@ import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GraphicsEnvironment;
+import java.awt.Insets;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
@@ -111,10 +115,21 @@ public final class Java2DBackend implements Backend {
         if (bar != null) {
             frame.add(bar, BorderLayout.SOUTH);
         }
-        frame.setResizable(false);
+        // Größe änderbar, damit das Fenster unter Windows z. B. neben BlueJ gekachelt werden kann;
+        // die Welt wird dann passend vergrößert oder verkleinert (siehe View)
+        frame.setResizable(true);
         frame.pack();
-        frame.setLocationRelativeTo(null);
-        frame.setLocation(frame.getX() + offset, frame.getY() + offset);
+        frame.setMinimumSize(new Dimension(MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT));
+        placeOnScreen(frame, offset);
+        if (bar != null) {
+            // beim Ändern der Breite bricht die Bedienleiste neu um
+            frame.addComponentListener(new ComponentAdapter() {
+                @Override
+                public void componentResized(ComponentEvent e) {
+                    bar.revalidate();
+                }
+            });
+        }
         frame.setVisible(true);
         view.requestFocusInWindow();
         repaint.addActionListener(e -> {
@@ -126,7 +141,28 @@ public final class Java2DBackend implements Backend {
         repaint.start();
     }
 
-    /** Die Bedienleiste unter der Welt: Takt anhalten, Einzelschritt, Zeitlupe, Inspektor. */
+    private static final int MIN_WINDOW_WIDTH = 240;
+    private static final int MIN_WINDOW_HEIGHT = 180;
+
+    /**
+     * Mittig auf dem Bildschirm, weitere Fenster jeweils etwas versetzt, aber immer ganz sichtbar. Ist die Welt
+     * größer als der Bildschirm (z. B. 1200 × 720 auf einem kleinen Laptop), startet das Fenster verkleinert.
+     */
+    private static void placeOnScreen(JFrame frame, int offset) {
+        Rectangle screen = frame.getGraphicsConfiguration().getBounds();
+        Insets taskbar = java.awt.Toolkit.getDefaultToolkit().getScreenInsets(frame.getGraphicsConfiguration());
+        int left = screen.x + taskbar.left;
+        int top = screen.y + taskbar.top;
+        int maxWidth = screen.width - taskbar.left - taskbar.right;
+        int maxHeight = screen.height - taskbar.top - taskbar.bottom;
+        frame.setSize(Math.min(frame.getWidth(), maxWidth), Math.min(frame.getHeight(), maxHeight));
+        int x = left + (maxWidth - frame.getWidth()) / 2 + offset;
+        int y = top + (maxHeight - frame.getHeight()) / 2 + offset;
+        frame.setLocation(Math.max(left, Math.min(x, left + maxWidth - frame.getWidth())),
+            Math.max(top, Math.min(y, top + maxHeight - frame.getHeight())));
+    }
+
+    /** Die Bedienleiste unter der Welt: Takt anhalten, Einzelschritt, Zeitlupe, Inspektor; rechts daneben die Größe. */
     private static final class Toolbar extends JPanel {
         private final Scene scene;
         private final JButton run = new JButton("Anhalten");
@@ -134,10 +170,14 @@ public final class Java2DBackend implements Backend {
         private final JToggleButton slow = new JToggleButton("Zeitlupe");
         private final JToggleButton inspect = new JToggleButton("Inspektor");
         private final JLabel status = new JLabel();
+        /** Größe der Welt und, falls verkleinert oder vergrößert, der Maßstab der Anzeige. */
+        private final JLabel size = new JLabel();
+        private final View view;
 
         Toolbar(Scene scene, View view) {
             super(new FlowLayout(FlowLayout.LEFT, 6, 3));
             this.scene = scene;
+            this.view = view;
             setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, new Color(0xcfd8dc)));
             for (AbstractButton b : new AbstractButton[] {run, step, slow, inspect}) {
                 b.setFocusable(false);
@@ -147,6 +187,11 @@ public final class Java2DBackend implements Backend {
             status.setFont(status.getFont().deriveFont(Font.PLAIN, 12f));
             status.setForeground(new Color(0x546e7a));
             add(status);
+            size.setFont(status.getFont());
+            size.setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 0)); // etwas Abstand zur Anzeige des Takts
+            size.setForeground(status.getForeground());
+            size.setToolTipText("Größe der Welt in Pixeln; die Prozentangabe zeigt, wie groß sie gerade angezeigt wird");
+            add(size);
             run.addActionListener(e -> {
                 scene.setRunning(!scene.isRunning());
                 view.requestFocusInWindow();
@@ -167,12 +212,12 @@ public final class Java2DBackend implements Backend {
         }
 
         /**
-         * Nie breiter als die Welt: Bei kleinen Welten bricht die Leiste in eine zweite Zeile um, statt das
-         * Fenster zu verbreitern (sonst bliebe neben der Zeichenfläche ein grauer Streifen).
+         * Nie breiter als das Fenster bzw. beim Öffnen als die Welt: Wird es zu eng, bricht die Leiste in eine
+         * zweite Zeile um, statt das Fenster zu verbreitern (sonst bliebe neben der Zeichenfläche ein grauer Streifen).
          */
         @Override
         public Dimension getPreferredSize() {
-            int maxW = scene.width();
+            int maxW = getWidth() > 0 ? getWidth() : scene.width();
             FontMetrics fm = status.getFontMetrics(status.getFont());
             int statusW = Math.max(fm.stringWidth("Takt läuft langsam"), fm.stringWidth("Takt angehalten")) + 4;
             int x = 6;
@@ -203,14 +248,29 @@ public final class Java2DBackend implements Backend {
             if (!text.equals(status.getText())) {
                 status.setText(text);
             }
+            String sizeText = "Welt " + scene.width() + " × " + scene.height() + view.scaleDescription();
+            if (!sizeText.equals(size.getText())) {
+                size.setText(sizeText);
+                revalidate();
+            }
         }
     }
 
-    /** Die Zeichenfläche im Fenster. */
+    /** Grau um die Welt, wenn das Fenster ein anderes Seitenverhältnis hat als die Welt. */
+    private static final Color MARGIN_COLOR = new Color(0xb0bec5);
+    /** Zwischen 100 % und diesem Wert bleibt die Welt in Originalgröße. */
+    private static final double SNAP_TO_ORIGINAL = 1.04;
+    private static final double MIN_SCALE = 0.05;
+
+    /** Die Zeichenfläche im Fenster; zeigt die Welt passend vergrößert oder verkleinert. */
     private static final class View extends JPanel {
         private final Scene scene;
         private boolean inspecting;
         private Object selected;
+        /** Wie groß ein Weltpixel gerade auf dem Bildschirm ist, und wo die Welt in der Zeichenfläche beginnt. */
+        private double scale = 1;
+        private double offsetX;
+        private double offsetY;
 
         void setInspecting(boolean on) {
             inspecting = on;
@@ -253,22 +313,22 @@ public final class Java2DBackend implements Backend {
             MouseAdapter mouse = new MouseAdapter() {
                 @Override
                 public void mouseMoved(MouseEvent e) {
-                    scene.mouseMoved(e.getX(), e.getY());
+                    scene.mouseMoved(worldX(e), worldY(e));
                 }
 
                 @Override
                 public void mouseDragged(MouseEvent e) {
-                    scene.mouseMoved(e.getX(), e.getY());
+                    scene.mouseMoved(worldX(e), worldY(e));
                 }
 
                 @Override
                 public void mousePressed(MouseEvent e) {
                     requestFocusInWindow();
                     if (inspecting) {
-                        selected = scene.pick(e.getX(), e.getY());
+                        selected = scene.pick(worldX(e), worldY(e));
                         return;
                     }
-                    scene.mouseMoved(e.getX(), e.getY());
+                    scene.mouseMoved(worldX(e), worldY(e));
                     scene.mouseButton(true);
                 }
 
@@ -277,7 +337,7 @@ public final class Java2DBackend implements Backend {
                     if (inspecting) {
                         return;
                     }
-                    scene.mouseMoved(e.getX(), e.getY());
+                    scene.mouseMoved(worldX(e), worldY(e));
                     scene.mouseButton(false);
                 }
             };
@@ -285,23 +345,70 @@ public final class Java2DBackend implements Backend {
             addMouseMotionListener(mouse);
         }
 
+        /** Mausposition in Weltkoordinaten, auch wenn die Welt vergrößert oder verkleinert angezeigt wird. */
+        private double worldX(MouseEvent e) {
+            return (e.getX() - offsetX) / scale;
+        }
+
+        private double worldY(MouseEvent e) {
+            return (e.getY() - offsetY) / scale;
+        }
+
+        /**
+         * Die Welt füllt die Zeichenfläche so weit wie möglich, ohne verzerrt zu werden; der Rest bleibt grau.
+         * Knapp über 100 % bleibt es bei 100 %, damit die Schrift scharf bleibt, wenn das Fenster nur wenig größer ist.
+         */
+        private void updateScale() {
+            double fit = Math.min(getWidth() / (double) scene.width(), getHeight() / (double) scene.height());
+            scale = fit >= 1 && fit < SNAP_TO_ORIGINAL ? 1 : Math.max(fit, MIN_SCALE);
+            offsetX = Math.max(0, (getWidth() - scene.width() * scale) / 2);
+            offsetY = Math.max(0, (getHeight() - scene.height() * scale) / 2);
+        }
+
+        /** Für die Bedienleiste: leer bei 100 %, sonst z. B. " · 120 %". */
+        String scaleDescription() {
+            long percent = Math.round(scale * 100);
+            return percent == 100 ? "" : " · " + percent + " %";
+        }
+
         @Override
         protected void paintComponent(Graphics g) {
+            updateScale();
             Graphics2D g2 = (Graphics2D) g.create();
             try {
-                render(scene, g2);
+                g2.setColor(MARGIN_COLOR);
+                g2.fillRect(0, 0, getWidth(), getHeight());
+                Graphics2D world = (Graphics2D) g2.create();
+                try {
+                    world.translate(offsetX, offsetY);
+                    world.scale(scale, scale);
+                    world.clipRect(0, 0, scene.width(), scene.height());
+                    render(scene, world);
+                    if (inspecting) {
+                        paintOutlines(world);
+                    }
+                } finally {
+                    world.dispose();
+                }
                 if (inspecting) {
-                    paintInspector(g2);
+                    // der Text des Inspektors in Bildschirmgröße, damit er auch verkleinert lesbar bleibt
+                    g2.translate(offsetX, offsetY);
+                    paintInspectorText(g2);
                 }
             } finally {
                 g2.dispose();
             }
         }
 
-        private void paintInspector(Graphics2D g) {
-            List<String> lines;
+        private void paintOutlines(Graphics2D g) {
             synchronized (scene.lock()) {
                 scene.paintOutlines(new J2DPainter(g), selected);
+            }
+        }
+
+        private void paintInspectorText(Graphics2D g) {
+            List<String> lines;
+            synchronized (scene.lock()) {
                 lines = selected == null ? List.of() : scene.describe(selected);
             }
             if (lines.isEmpty()) {
