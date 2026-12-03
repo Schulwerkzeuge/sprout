@@ -43,12 +43,12 @@ public class Circle extends Shape {
     }
 
     @Override
-    void paintShape(Painter p) {
-        if ((color() >>> 24) != 0) {
-            p.fillEllipse(radius, radius, color());
+    void paintShape(Painter painter) {
+        if (Colors.isVisible(color())) {
+            painter.fillEllipse(radius, radius, color());
         }
-        if ((borderColor() >>> 24) != 0) {
-            p.strokeEllipse(radius, radius, 2, borderColor());
+        if (Colors.isVisible(borderColor())) {
+            painter.strokeEllipse(radius, radius, 2, borderColor());
         }
     }
 

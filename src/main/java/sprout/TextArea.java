@@ -37,8 +37,8 @@ public class TextArea extends Shape {
     /** Der Auftrag hängt eine Zeile an (enthält der Text Zeilenumbrüche, entsprechend mehrere). */
     public void append(String text) {
         synchronized (World.LOCK) {
-            for (String l : String.valueOf(text).split("\n", -1)) {
-                lines.add(l);
+            for (String line : String.valueOf(text).split("\n", -1)) {
+                lines.add(line);
             }
             while (lines.size() > MAX_LINES) {
                 lines.remove(0);
@@ -75,8 +75,8 @@ public class TextArea extends Shape {
         }
     }
 
-    private static double textWidth(String s) {
-        return s.isEmpty() ? 0 : World.backend().measureText(s, TEXT_SIZE)[0];
+    private static double textWidth(String text) {
+        return text.isEmpty() ? 0 : World.backend().measureText(text, TEXT_SIZE)[0];
     }
 
     /** Bricht eine Zeile an Leerzeichen (notfalls mitten im Wort) so um, dass sie in die Breite passt. */
@@ -108,12 +108,12 @@ public class TextArea extends Shape {
     }
 
     @Override
-    void paintShape(Painter p) {
-        if ((color() >>> 24) != 0) {
-            p.fillPolygon(xs(), ys(), color());
+    void paintShape(Painter painter) {
+        if (Colors.isVisible(color())) {
+            painter.fillPolygon(xs(), ys(), color());
         }
-        if ((borderColor() >>> 24) != 0) {
-            p.strokePolygon(xs(), ys(), 1.5, borderColor());
+        if (Colors.isVisible(borderColor())) {
+            painter.strokePolygon(xs(), ys(), 1.5, borderColor());
         }
         double inner = width - 2 * PAD;
         double lineH = TEXT_SIZE * 1.45;
@@ -128,15 +128,15 @@ public class TextArea extends Shape {
         }
         double top = -height / 2 + PAD + lineH / 2;
         for (int i = 0; i < shown.size(); i++) {
-            String l = shown.get(i);
-            if (l.isEmpty()) {
+            String line = shown.get(i);
+            if (line.isEmpty()) {
                 continue;
             }
-            double w = textWidth(l);
-            p.push();
-            p.transform(-width / 2 + PAD + w / 2, top + i * lineH, 0, 1);
-            p.text(l, TEXT_SIZE, 0xff212121);
-            p.pop();
+            double w = textWidth(line);
+            painter.push();
+            painter.transform(-width / 2 + PAD + w / 2, top + i * lineH, 0, 1);
+            painter.text(line, TEXT_SIZE, 0xff212121);
+            painter.pop();
         }
     }
 

@@ -38,14 +38,14 @@ public abstract class Shape {
 
     /** Nur innerhalb der Bibliothek: eigene Figuren erben von einer der fertigen Figuren. */
     Shape(double x, double y, String defaultColor) {
-        World w = World.active();
+        World activeWorld = World.active();
         synchronized (World.LOCK) {
             this.x = x;
             this.y = y;
             this.color = defaultColor;
-            this.world = w;
-            this.addedAtTick = w.tickCount();
-            w.addTop(this);
+            this.world = activeWorld;
+            this.addedAtTick = activeWorld.tickCount();
+            activeWorld.addTop(this);
         }
     }
 
@@ -80,8 +80,8 @@ public abstract class Shape {
      */
     public void forward(double distance) {
         synchronized (World.LOCK) {
-            double r = Math.toRadians(rotation);
-            place(x + distance * Math.cos(r), y + distance * Math.sin(r));
+            double radians = Math.toRadians(rotation);
+            place(x + distance * Math.cos(radians), y + distance * Math.sin(radians));
         }
     }
 
@@ -107,11 +107,11 @@ public abstract class Shape {
     }
 
     private void place(double nx, double ny) {
-        double ox = x;
-        double oy = y;
+        double oldX = x;
+        double oldY = y;
         x = nx;
         y = ny;
-        moved(ox, oy);
+        moved(oldX, oldY);
     }
 
     /** Wird nach jeder Ortsänderung unter der Sperre aufgerufen; der Stift zeichnet hier seine Spur. */
@@ -278,7 +278,7 @@ public abstract class Shape {
     // Intern
 
     /** Zeichnet die Figur im eigenen Koordinatensystem (Mittelpunkt im Ursprung). */
-    abstract void paintShape(Painter p);
+    abstract void paintShape(Painter painter);
 
     /** Fügt den Umriss der Figur in Weltkoordinaten hinzu. */
     abstract void addOutline(Transform toWorld, List<Part> out);
@@ -391,14 +391,14 @@ public abstract class Shape {
         return parent == null || parent.present();
     }
 
-    void paintTree(Painter p) {
+    void paintTree(Painter painter) {
         if (!visible || !ready) {
             return;
         }
-        p.push();
-        p.transform(x, y, rotation, scale);
-        paintShape(p);
-        p.pop();
+        painter.push();
+        painter.transform(x, y, rotation, scale);
+        paintShape(painter);
+        painter.pop();
     }
 
     void collect(List<Shape> all) {
@@ -433,8 +433,8 @@ public abstract class Shape {
     }
 
     private static double normalize(double degrees) {
-        double d = degrees % 360;
-        return d < 0 ? d + 360 : d;
+        double normalized = degrees % 360;
+        return normalized < 0 ? normalized + 360 : normalized;
     }
 
     /** Hilfe für BlueJ und Fehlersuche: z. B. "Circle bei (120.0|80.0)". */

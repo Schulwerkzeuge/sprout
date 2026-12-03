@@ -24,6 +24,16 @@ import sprout.spi.Painter;
 public class Button extends Shape {
 
     private static final double TEXT_SIZE = 15;
+    private static final double MIN_WIDTH = 90;
+    /** Platz links und rechts neben der Beschriftung zusammen. */
+    private static final double TEXT_PADDING = 32;
+    private static final double DEFAULT_HEIGHT = 36;
+    private static final double BORDER_WIDTH = 1.5;
+    private static final double PRESSED_BORDER_WIDTH = 2.5;
+    private static final int TEXT_COLOR = 0xff263238;
+    private static final int DISABLED_TEXT_COLOR = 0xff9e9e9e;
+    /** Gedrückt wird der Knopf um diesen Faktor dunkler. */
+    private static final double PRESSED_BRIGHTNESS = 0.8;
     private String text;
     private double width;
     private double height;
@@ -31,7 +41,7 @@ public class Button extends Shape {
 
     /** Der Konstruktor erzeugt einen Knopf mit Mittelpunkt (x|y); die Breite richtet sich nach der Beschriftung. */
     public Button(double x, double y, String text) {
-        this(x, y, Math.max(90, measure(text) + 32), 36, text);
+        this(x, y, Math.max(MIN_WIDTH, measure(text) + TEXT_PADDING), DEFAULT_HEIGHT, text);
     }
 
     /** Der Konstruktor erzeugt einen Knopf mit Mittelpunkt (x|y), Breite, Höhe und Beschriftung. */
@@ -90,26 +100,27 @@ public class Button extends Shape {
     }
 
     @Override
-    void paintShape(Painter p) {
+    void paintShape(Painter painter) {
         boolean pressed = enabled && Mouse.isPressed() && contains(Mouse.getX(), Mouse.getY());
         int fill = color();
         if (pressed) {
             fill = darker(fill);
         }
-        if ((fill >>> 24) != 0) {
-            p.fillPolygon(xs(), ys(), fill);
+        if (Colors.isVisible(fill)) {
+            painter.fillPolygon(xs(), ys(), fill);
         }
-        if ((borderColor() >>> 24) != 0) {
-            p.strokePolygon(xs(), ys(), pressed ? 2.5 : 1.5, borderColor());
+        if (Colors.isVisible(borderColor())) {
+            painter.strokePolygon(xs(), ys(), pressed ? PRESSED_BORDER_WIDTH : BORDER_WIDTH, borderColor());
         }
-        p.text(text, TEXT_SIZE, enabled ? 0xff263238 : 0xff9e9e9e);
+        painter.text(text, TEXT_SIZE, enabled ? TEXT_COLOR : DISABLED_TEXT_COLOR);
     }
 
+    /** Dieselbe Farbe etwas dunkler: Rot, Grün und Blau (je 8 Bit) werden verkleinert, Alpha bleibt. */
     private static int darker(int argb) {
-        int r = (int) (((argb >> 16) & 0xff) * 0.8);
-        int g = (int) (((argb >> 8) & 0xff) * 0.8);
-        int b = (int) ((argb & 0xff) * 0.8);
-        return (argb & 0xff000000) | (r << 16) | (g << 8) | b;
+        int red = (int) (((argb >> 16) & 0xff) * PRESSED_BRIGHTNESS);
+        int green = (int) (((argb >> 8) & 0xff) * PRESSED_BRIGHTNESS);
+        int blue = (int) ((argb & 0xff) * PRESSED_BRIGHTNESS);
+        return (argb & Colors.OPAQUE) | (red << 16) | (green << 8) | blue;
     }
 
     @Override

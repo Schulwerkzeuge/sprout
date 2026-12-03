@@ -64,12 +64,12 @@ public class Triangle extends Shape {
     }
 
     @Override
-    void paintShape(Painter p) {
-        if ((color() >>> 24) != 0) {
-            p.fillPolygon(xs(), ys(), color());
+    void paintShape(Painter painter) {
+        if (Colors.isVisible(color())) {
+            painter.fillPolygon(xs(), ys(), color());
         }
-        if ((borderColor() >>> 24) != 0) {
-            p.strokePolygon(xs(), ys(), 2, borderColor());
+        if (Colors.isVisible(borderColor())) {
+            painter.strokePolygon(xs(), ys(), 2, borderColor());
         }
     }
 

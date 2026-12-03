@@ -86,15 +86,15 @@ public class Line extends Shape {
 
     private double[] end(int sign) {
         synchronized (World.LOCK) {
-            Transform t = Transform.of(getX(), getY(), getRotation(), 1);
-            return new double[] {t.x(sign * halfX, sign * halfY), t.y(sign * halfX, sign * halfY)};
+            Transform transform = Transform.of(getX(), getY(), getRotation(), 1);
+            return new double[] {transform.x(sign * halfX, sign * halfY), transform.y(sign * halfX, sign * halfY)};
         }
     }
 
     @Override
-    void paintShape(Painter p) {
-        if ((color() >>> 24) != 0) {
-            p.line(-halfX, -halfY, halfX, halfY, lineWidth, color());
+    void paintShape(Painter painter) {
+        if (Colors.isVisible(color())) {
+            painter.line(-halfX, -halfY, halfX, halfY, lineWidth, color());
         }
     }
 

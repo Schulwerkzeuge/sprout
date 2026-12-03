@@ -32,9 +32,9 @@ public class Text extends Shape {
     }
 
     private void assignText(String content) {
-        String c = content == null ? "" : content;
+        String safeContent = content == null ? "" : content;
         synchronized (World.LOCK) {
-            this.content = c;
+            this.content = safeContent;
             measure();
         }
     }
@@ -74,9 +74,9 @@ public class Text extends Shape {
     }
 
     @Override
-    void paintShape(Painter p) {
-        if ((color() >>> 24) != 0 && !content.isEmpty()) {
-            p.text(content, size, color());
+    void paintShape(Painter painter) {
+        if (Colors.isVisible(color()) && !content.isEmpty()) {
+            painter.text(content, size, color());
         }
     }
 
@@ -87,8 +87,8 @@ public class Text extends Shape {
 
     @Override
     void addOutline(Transform toWorld, List<Part> out) {
-        double w = Math.max(1, measuredWidth) / 2;
-        double h = Math.max(1, measuredHeight) / 2;
-        out.add(Part.polygon(toWorld, new double[] {-w, w, w, -w}, new double[] {-h, -h, h, h}));
+        double halfWidth = Math.max(1, measuredWidth) / 2;
+        double halfHeight = Math.max(1, measuredHeight) / 2;
+        out.add(Part.polygon(toWorld, new double[] {-halfWidth, halfWidth, halfWidth, -halfWidth}, new double[] {-halfHeight, -halfHeight, halfHeight, halfHeight}));
     }
 }

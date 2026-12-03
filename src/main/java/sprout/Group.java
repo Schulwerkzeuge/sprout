@@ -125,26 +125,26 @@ public class Group extends Shape {
 
     @Override
     void detach() {
-        for (Shape s : parts) {
-            s.detachFromParentOnly();
-            s.detach();
+        for (Shape part : parts) {
+            part.detachFromParentOnly();
+            part.detach();
         }
         parts.clear();
         super.detach();
     }
 
     @Override
-    void paintShape(Painter p) {
-        for (Shape s : parts) {
-            s.paintTree(p);
+    void paintShape(Painter painter) {
+        for (Shape part : parts) {
+            part.paintTree(painter);
         }
     }
 
     @Override
     void addOutline(Transform toWorld, List<Part> out) {
-        for (Shape s : parts) {
-            if (s.isVisibleRaw()) {
-                s.addOutline(toWorld.then(s.localTransform()), out);
+        for (Shape part : parts) {
+            if (part.isVisibleRaw()) {
+                part.addOutline(toWorld.then(part.localTransform()), out);
             }
         }
     }
@@ -157,9 +157,9 @@ public class Group extends Shape {
     /** Die innerste sichtbare Figur unter dem Punkt (Weltkoordinaten); die Gruppe selbst, wenn kein Teil getroffen ist. */
     Shape innermostAt(double x, double y) {
         for (int i = parts.size() - 1; i >= 0; i--) {
-            Shape s = parts.get(i);
-            if (s.contains(x, y)) {
-                return s instanceof Group g ? g.innermostAt(x, y) : s;
+            Shape part = parts.get(i);
+            if (part.contains(x, y)) {
+                return part instanceof Group g ? g.innermostAt(x, y) : part;
             }
         }
         return this;
@@ -171,8 +171,8 @@ public class Group extends Shape {
             return;
         }
         all.add(this);
-        for (Shape s : parts) {
-            s.collect(all);
+        for (Shape part : parts) {
+            part.collect(all);
         }
     }
 }

@@ -18,6 +18,15 @@ public class TextField extends Shape {
 
     private static final double TEXT_SIZE = 16;
     private static final double PAD = 8;
+    private static final double DEFAULT_HEIGHT = 34;
+    private static final double BORDER_WIDTH = 1.5;
+    private static final double FOCUSED_BORDER_WIDTH = 2.5;
+    private static final int FOCUS_COLOR = 0xff1565c0;
+    private static final int TEXT_COLOR = 0xff212121;
+    /** Der Cursor blinkt: so lange sichtbar, dann ebenso lange unsichtbar. */
+    private static final long CURSOR_BLINK_MILLIS = 530;
+    /** Abstand des Cursors zum oberen und unteren Rand. */
+    private static final double CURSOR_INSET = 7;
     private static final int MAX = 500;
     private StringBuilder content;
     private int cursor;
@@ -33,7 +42,7 @@ public class TextField extends Shape {
         checkPositive("Die Breite", width);
         synchronized (World.LOCK) {
             this.width = width;
-            this.height = 34;
+            this.height = DEFAULT_HEIGHT;
             this.content = new StringBuilder();
             setBorderColorRaw("#90A4AE");
         }
@@ -72,22 +81,22 @@ public class TextField extends Shape {
      * eine verständliche Fehlermeldung; vorher prüfen lässt sich das mit {@link #isNumber()}.
      */
     public double getNumber() {
-        String t = getText().trim();
+        String trimmed = getText().trim();
         try {
-            return Double.parseDouble(t.replace(',', '.'));
+            return Double.parseDouble(trimmed.replace(',', '.'));
         } catch (NumberFormatException e) {
-            throw new IllegalStateException("Im Textfeld steht \"" + t + "\" – das ist keine Zahl. "
+            throw new IllegalStateException("Im Textfeld steht \"" + trimmed + "\" – das ist keine Zahl. "
                 + "Mit isNumber() lässt sich das vorher prüfen.");
         }
     }
 
     /** Die Anfrage liefert die eingegebene ganze Zahl (siehe {@link #getNumber()}). */
     public int getInt() {
-        String t = getText().trim();
+        String trimmed = getText().trim();
         try {
-            return Integer.parseInt(t);
+            return Integer.parseInt(trimmed);
         } catch (NumberFormatException e) {
-            throw new IllegalStateException("Im Textfeld steht \"" + t + "\" – das ist keine ganze Zahl. "
+            throw new IllegalStateException("Im Textfeld steht \"" + trimmed + "\" – das ist keine ganze Zahl. "
                 + "Mit isNumber() lässt sich vorher prüfen, ob überhaupt eine Zahl darin steht.");
         }
     }
@@ -105,9 +114,9 @@ public class TextField extends Shape {
     /** Der Auftrag gibt dem Feld die Tastatur, z. B. damit man sofort lostippen kann. */
     public void focus() {
         synchronized (World.LOCK) {
-            World w = getWorldRaw();
-            if (w != null) {
-                w.setFocus(this);
+            World visibleWidth = getWorldRaw();
+            if (visibleWidth != null) {
+                visibleWidth.setFocus(this);
             }
         }
     }
@@ -122,14 +131,14 @@ public class TextField extends Shape {
     // ------------------------------------------------------------------
     // Intern: Bedienung
 
-    void focusChanged(boolean on) {
-        focused = on;
+    void focusChanged(boolean gained) {
+        focused = gained;
     }
 
-    void typed(char c) {
+    void typed(char character) {
         synchronized (World.LOCK) {
             if (content.length() < MAX) {
-                content.insert(cursor, c);
+                content.insert(cursor, character);
                 cursor++;
             }
         }
@@ -161,16 +170,16 @@ public class TextField extends Shape {
     }
 
     /** Ein Klick setzt den Cursor an die nächstliegende Stelle (Weltkoordinaten; das Feld ist meist nicht gedreht). */
-    void clickedAt(double wx, double wy) {
+    void clickedAt(double worldX, double worldY) {
         synchronized (World.LOCK) {
-            double local = wx - toWorldX() + width / 2 - PAD;
+            double local = worldX - toWorldX() + width / 2 - PAD;
             String visible = content.substring(Math.min(scroll, content.length()));
             int best = 0;
             double bestDist = Double.MAX_VALUE;
             for (int i = 0; i <= visible.length(); i++) {
-                double d = Math.abs(textWidth(visible.substring(0, i)) - local);
-                if (d < bestDist) {
-                    bestDist = d;
+                double distance = Math.abs(textWidth(visible.substring(0, i)) - local);
+                if (distance < bestDist) {
+                    bestDist = distance;
                     best = i;
                 }
             }
@@ -182,8 +191,8 @@ public class TextField extends Shape {
         return toWorld().x(0, 0);
     }
 
-    private static double textWidth(String s) {
-        return s.isEmpty() ? 0 : World.backend().measureText(s, TEXT_SIZE)[0];
+    private static double textWidth(String text) {
+        return text.isEmpty() ? 0 : World.backend().measureText(text, TEXT_SIZE)[0];
     }
 
     // ------------------------------------------------------------------
@@ -198,11 +207,11 @@ public class TextField extends Shape {
     }
 
     @Override
-    void paintShape(Painter p) {
-        if ((color() >>> 24) != 0) {
-            p.fillPolygon(xs(), ys(), color());
+    void paintShape(Painter painter) {
+        if (Colors.isVisible(color())) {
+            painter.fillPolygon(xs(), ys(), color());
         }
-        p.strokePolygon(xs(), ys(), focused ? 2.5 : 1.5, focused ? 0xff1565c0 : borderColor());
+        painter.strokePolygon(xs(), ys(), focused ? FOCUSED_BORDER_WIDTH : BORDER_WIDTH, focused ? FOCUS_COLOR : borderColor());
         double inner = width - 2 * PAD;
         // so weit nach rechts schieben, dass der Cursor sichtbar bleibt
         if (cursor < scroll) {
@@ -216,15 +225,16 @@ public class TextField extends Shape {
             visible = visible.substring(0, visible.length() - 1);
         }
         if (!visible.isEmpty()) {
-            double w = textWidth(visible);
-            p.push();
-            p.transform(-width / 2 + PAD + w / 2, 0, 0, 1);
-            p.text(visible, TEXT_SIZE, 0xff212121);
-            p.pop();
+            double visibleWidth = textWidth(visible);
+            painter.push();
+            painter.transform(-width / 2 + PAD + visibleWidth / 2, 0, 0, 1);
+            painter.text(visible, TEXT_SIZE, TEXT_COLOR);
+            painter.pop();
         }
-        if (focused && (System.currentTimeMillis() / 530) % 2 == 0) {
-            double cx = -width / 2 + PAD + textWidth(content.substring(scroll, cursor));
-            p.line(cx, -height / 2 + 7, cx, height / 2 - 7, 1.5, 0xff1565c0);
+        boolean cursorPhase = (System.currentTimeMillis() / CURSOR_BLINK_MILLIS) % 2 == 0;
+        if (focused && cursorPhase) {
+            double cursorX = -width / 2 + PAD + textWidth(content.substring(scroll, cursor));
+            painter.line(cursorX, -height / 2 + CURSOR_INSET, cursorX, height / 2 - CURSOR_INSET, BORDER_WIDTH, FOCUS_COLOR);
         }
     }
 

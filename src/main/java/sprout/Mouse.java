@@ -31,9 +31,9 @@ public final class Mouse {
      * So wird jeder Klick genau einmal gemeldet.
      */
     public static synchronized boolean wasClicked() {
-        boolean c = clicked;
+        boolean result = clicked;
         clicked = false;
-        return c;
+        return result;
     }
 
     static synchronized void moved(World world, double mx, double my) {

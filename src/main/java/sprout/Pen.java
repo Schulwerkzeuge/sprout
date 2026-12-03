@@ -75,20 +75,20 @@ public class Pen extends Shape {
 
     @Override
     void moved(double oldX, double oldY) {
-        World w = getWorldRaw();
-        if (!down || w == null) {
+        World world = getWorldRaw();
+        if (!down || world == null) {
             return;
         }
-        Transform t = parent() == null ? Transform.IDENTITY : parent().toWorld();
-        w.addTrace(t.x(oldX, oldY), t.y(oldX, oldY), t.x(xRaw(), yRaw()), t.y(xRaw(), yRaw()),
-            width * scaleRaw() * t.scale(), color());
+        Transform transform = parent() == null ? Transform.IDENTITY : parent().toWorld();
+        world.addTrace(transform.x(oldX, oldY), transform.y(oldX, oldY), transform.x(xRaw(), yRaw()), transform.y(xRaw(), yRaw()),
+            width * scaleRaw() * transform.scale(), color());
     }
 
     @Override
-    void paintShape(Painter p) {
-        p.fillPolygon(TIP_X, TIP_Y, color());
-        if ((borderColor() >>> 24) != 0) {
-            p.strokePolygon(TIP_X, TIP_Y, 1.5, borderColor());
+    void paintShape(Painter painter) {
+        painter.fillPolygon(TIP_X, TIP_Y, color());
+        if (Colors.isVisible(borderColor())) {
+            painter.strokePolygon(TIP_X, TIP_Y, 1.5, borderColor());
         }
     }
 

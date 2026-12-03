@@ -54,19 +54,19 @@ public class Picture extends Shape {
     }
 
     @Override
-    void paintShape(Painter p) {
-        p.image(image);
-        if ((borderColor() >>> 24) != 0) {
-            double w = image.width() / 2.0;
-            double h = image.height() / 2.0;
-            p.strokePolygon(new double[] {-w, w, w, -w}, new double[] {-h, -h, h, h}, 2, borderColor());
+    void paintShape(Painter painter) {
+        painter.image(image);
+        if (Colors.isVisible(borderColor())) {
+            double halfWidth = image.width() / 2.0;
+            double halfHeight = image.height() / 2.0;
+            painter.strokePolygon(new double[] {-halfWidth, halfWidth, halfWidth, -halfWidth}, new double[] {-halfHeight, -halfHeight, halfHeight, halfHeight}, 2, borderColor());
         }
     }
 
     @Override
     void addOutline(Transform toWorld, List<Part> out) {
-        double w = image.width() / 2.0;
-        double h = image.height() / 2.0;
-        out.add(Part.polygon(toWorld, new double[] {-w, w, w, -w}, new double[] {-h, -h, h, h}));
+        double halfWidth = image.width() / 2.0;
+        double halfHeight = image.height() / 2.0;
+        out.add(Part.polygon(toWorld, new double[] {-halfWidth, halfWidth, halfWidth, -halfWidth}, new double[] {-halfHeight, -halfHeight, halfHeight, halfHeight}));
     }
 }

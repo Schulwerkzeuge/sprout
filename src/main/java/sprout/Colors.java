@@ -104,6 +104,11 @@ final class Colors {
         return color.trim();
     }
 
+    /** Ob man die Farbe sieht: Der Alpha-Anteil (die obersten 8 Bit) ist bei "none" 0. */
+    static boolean isVisible(int argb) {
+        return (argb >>> 24) != 0;
+    }
+
     /** Die ARGB-Zahl zu einer gespeicherten Farbe, zwischengespeichert. */
     static int value(String color) {
         if (color == null) {
@@ -181,7 +186,7 @@ final class Colors {
 
     /** Der Name einer Farbe für den Inspektor: englischer Name, falls vorhanden, sonst Hexwert. */
     static String name(int argb) {
-        if ((argb >>> 24) == 0) {
+        if (!isVisible(argb)) {
             return "none";
         }
         for (Map.Entry<String, Integer> e : NAMES.entrySet()) {
@@ -197,7 +202,7 @@ final class Colors {
         check("Rot", red);
         check("Grün", green);
         check("Blau", blue);
-        return 0xff000000 | (red << 16) | (green << 8) | blue;
+        return OPAQUE | (red << 16) | (green << 8) | blue;
     }
 
     private static void check(String name, int value) {

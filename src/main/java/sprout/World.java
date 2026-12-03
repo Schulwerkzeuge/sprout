@@ -34,6 +34,16 @@ public class World {
 
     /** Merkt sich, ob der aktuelle Thread gerade update() ausführt. */
     private static final ThreadLocal<Shape> IN_UPDATE = new ThreadLocal<>();
+    private static final int DEFAULT_WIDTH = 800;
+    private static final int DEFAULT_HEIGHT = 600;
+    private static final int MIN_SIZE = 100;
+    private static final int MAX_SIZE = 4000;
+    private static final int DEFAULT_STEPS_PER_SECOND = 60;
+    private static final int MAX_STEPS_PER_SECOND = 240;
+    /** Kommen mehr Klicks und Tasten auf einmal, als das Programm abarbeitet, gehen die übrigen verloren. */
+    private static final int MAX_WAITING_EVENTS = 200;
+    /** So oft schaut der Ereignis-Thread spätestens nach, ob er weiterarbeiten muss (z. B. nach stop()). */
+    private static final long EVENT_CHECK_MILLIS = 200;
     /** Zeitlupe: Der Takt läuft mit einem Sechstel der eingestellten Geschwindigkeit. */
     private static final int SLOW_MOTION_FACTOR = 6;
     private static final long NANOS_PER_SECOND = 1_000_000_000L;
@@ -48,7 +58,7 @@ public class World {
     private final List<double[]> trace = new ArrayList<>();
     private final List<Integer> traceColors = new ArrayList<>();
 
-    private int stepsPerSecond = 60;
+    private int stepsPerSecond = DEFAULT_STEPS_PER_SECOND;
     private volatile boolean running;
     private Thread ticker;
     private long tick;
@@ -66,7 +76,7 @@ public class World {
 
     /** Der Konstruktor erzeugt eine Welt mit 800 × 600 Pixeln und macht sie zur aktiven Welt. */
     public World() {
-        this(800, 600);
+        this(DEFAULT_WIDTH, DEFAULT_HEIGHT);
     }
 
     /**
@@ -74,7 +84,7 @@ public class World {
      * Breite und Höhe müssen zwischen 100 und 4000 liegen.
      */
     public World(int width, int height) {
-        if (width < 100 || height < 100 || width > 4000 || height > 4000) {
+        if (width < MIN_SIZE || height < MIN_SIZE || width > MAX_SIZE || height > MAX_SIZE) {
             throw new IllegalArgumentException("Eine Welt muss zwischen 100 und 4000 Pixel breit und hoch sein, "
                 + "angegeben war " + width + " × " + height + ".");
         }
@@ -154,8 +164,8 @@ public class World {
     /** Der Auftrag entfernt alle Figuren und alle Linien der Stifte. */
     public void clear() {
         synchronized (LOCK) {
-            for (Shape s : new ArrayList<>(shapes)) {
-                s.detach();
+            for (Shape shape : new ArrayList<>(shapes)) {
+                shape.detach();
             }
             shapes.clear();
             trace.clear();
@@ -196,7 +206,7 @@ public class World {
 
     /** Der Auftrag legt fest, wie oft pro Sekunde update() aufgerufen wird (1 bis 240, Standard 60). */
     public void setSpeed(int stepsPerSecond) {
-        if (stepsPerSecond < 1 || stepsPerSecond > 240) {
+        if (stepsPerSecond < 1 || stepsPerSecond > MAX_STEPS_PER_SECOND) {
             throw new IllegalArgumentException("Die Geschwindigkeit muss zwischen 1 und 240 Schritten pro Sekunde liegen, "
                 + "war aber " + stepsPerSecond + ".");
         }
@@ -208,22 +218,22 @@ public class World {
 
     /** Die aktive Welt; gibt es noch keine, wird eine mit 800 × 600 Pixeln geöffnet. */
     static World active() {
-        World w;
+        World world;
         synchronized (LOCK) {
-            w = active;
+            world = active;
         }
-        if (w == null) {
+        if (world == null) {
             // außerhalb der Sperre erzeugen: das Öffnen des Fensters wartet auf den Zeichen-Thread
             synchronized (World.class) {
                 synchronized (LOCK) {
-                    w = active;
+                    world = active;
                 }
-                if (w == null) {
-                    w = new World();
+                if (world == null) {
+                    world = new World();
                 }
             }
         }
-        return w;
+        return world;
     }
 
     static Backend backend() {
@@ -242,12 +252,12 @@ public class World {
     }
 
     /** Fügt eine Figur oben auf die Welt. Muss unter LOCK aufgerufen werden. */
-    void addTop(Shape s) {
-        shapes.add(s);
+    void addTop(Shape shape) {
+        shapes.add(shape);
     }
 
-    void removeTop(Shape s) {
-        shapes.remove(s);
+    void removeTop(Shape shape) {
+        shapes.remove(shape);
     }
 
     void addTrace(double x1, double y1, double x2, double y2, double lineWidth, int color) {
@@ -275,13 +285,13 @@ public class World {
         queue(new Object[] {"key", key});
     }
 
-    void queueTyped(char c) {
-        queue(new Object[] {"typed", c});
+    void queueTyped(char character) {
+        queue(new Object[] {"typed", character});
     }
 
     private void queue(Object[] e) {
         synchronized (events) {
-            if (events.size() < 200) {
+            if (events.size() < MAX_WAITING_EVENTS) {
                 events.add(e);
             }
             if (eventThread == null) {
@@ -326,7 +336,7 @@ public class World {
                 synchronized (events) {
                     while ((events.isEmpty() || running || heldByToolbar) && !closed) {
                         try {
-                            events.wait(200);
+                            events.wait(EVENT_CHECK_MILLIS);
                         } catch (InterruptedException e) {
                             return;
                         }
@@ -419,9 +429,9 @@ public class World {
     private void click(double x, double y, List<Delivery> deliveries) {
         Shape hit = innermostAt(x, y);
         TextField field = null;
-        for (Shape s = hit; s != null; s = s.parent()) {
-            if (s instanceof TextField t) {
-                field = t;
+        for (Shape shape = hit; shape != null; shape = shape.parent()) {
+            if (shape instanceof TextField textField) {
+                field = textField;
                 break;
             }
         }
@@ -431,13 +441,13 @@ public class World {
         if (field != null) {
             deliveries.add(Delivery.fieldClick(field, x, y));
         }
-        for (Shape s = hit; s != null; s = s.parent()) {
-            if (s instanceof Button b && !b.isEnabled()) {
+        for (Shape shape = hit; shape != null; shape = shape.parent()) {
+            if (shape instanceof Button b && !b.isEnabled()) {
                 return; // ausgeschalteter Knopf: kein Klick, auch nicht für die Gruppe
             }
-            if (overridesOnClick(s.getClass())) {
-                if (!s.isConstructing()) {
-                    deliveries.add(new Delivery(Message.CLICK, s));
+            if (overridesOnClick(shape.getClass())) {
+                if (!shape.isConstructing()) {
+                    deliveries.add(new Delivery(Message.CLICK, shape));
                 }
                 return;
             }
@@ -451,9 +461,9 @@ public class World {
             deliveries.add(Delivery.key(Message.KEY, focus, name));
             return;
         }
-        for (Shape s : allShapes()) {
-            if (!s.isConstructing()) {
-                deliveries.add(Delivery.key(Message.KEY, s, name));
+        for (Shape shape : allShapes()) {
+            if (!shape.isConstructing()) {
+                deliveries.add(Delivery.key(Message.KEY, shape, name));
             }
         }
     }
@@ -512,12 +522,12 @@ public class World {
             List<Delivery> deliveries = collectEvents();
             synchronized (LOCK) {
                 tick++;
-                for (Shape s : allShapes()) {
+                for (Shape shape : allShapes()) {
                     // neue Figuren erst ab dem übernächsten Takt: ihr Konstruktor ist dann sicher fertig
-                    if (s.getWorldRaw() != this || s.addedAtTick() >= tick - 1) {
+                    if (shape.getWorldRaw() != this || shape.addedAtTick() >= tick - 1) {
                         continue;
                     }
-                    deliveries.add(new Delivery(Message.UPDATE, s));
+                    deliveries.add(new Delivery(Message.UPDATE, shape));
                 }
             }
             for (Delivery delivery : deliveries) {
@@ -553,8 +563,8 @@ public class World {
 
     List<Shape> allShapes() {
         List<Shape> all = new ArrayList<>();
-        for (Shape s : shapes) {
-            s.collect(all);
+        for (Shape shape : shapes) {
+            shape.collect(all);
         }
         return all;
     }
@@ -568,9 +578,9 @@ public class World {
     /** Die oberste Figur bzw. Gruppe der obersten Ebene, die den Punkt enthält, oder null. */
     Shape topmostAt(double x, double y) {
         for (int i = shapes.size() - 1; i >= 0; i--) {
-            Shape s = shapes.get(i);
-            if (s.contains(x, y)) {
-                return s;
+            Shape shape = shapes.get(i);
+            if (shape.contains(x, y)) {
+                return shape;
             }
         }
         return null;
@@ -584,9 +594,9 @@ public class World {
     }
 
     private void report(Throwable e, String what) {
-        Shape s = updating;
+        Shape shape = updating;
         updating = null;
-        System.err.println(what + (s != null ? " (Klasse " + s.getClass().getSimpleName() + ")" : "") + ":");
+        System.err.println(what + (shape != null ? " (Klasse " + shape.getClass().getSimpleName() + ")" : "") + ":");
         e.printStackTrace();
     }
 
@@ -645,22 +655,22 @@ public class World {
         }
     }
 
-    private void paint(Painter p) {
-        for (Shape s : allShapes()) {
-            if (s instanceof sprout.spi.Refreshable r) {
+    private void paint(Painter painter) {
+        for (Shape shape : allShapes()) {
+            if (shape instanceof sprout.spi.Refreshable refreshable) {
                 try {
-                    r.refresh();
+                    refreshable.refresh();
                 } catch (RuntimeException e) {
                     // eine Ansicht darf das Zeichnen nie verhindern
                 }
             }
         }
         for (int i = 0; i < trace.size(); i++) {
-            double[] t = trace.get(i);
-            p.line(t[0], t[1], t[2], t[3], t[4], traceColors.get(i));
+            double[] segment = trace.get(i); // x1, y1, x2, y2, Linienstärke
+            painter.line(segment[0], segment[1], segment[2], segment[3], segment[4], traceColors.get(i));
         }
-        for (Shape s : shapes) {
-            s.paintTree(p);
+        for (Shape shape : shapes) {
+            shape.paintTree(painter);
         }
     }
 
@@ -715,9 +725,9 @@ public class World {
         }
 
         @Override
-        public void typed(char c) {
-            if (c >= 32 && c != 127) {
-                queueTyped(c);
+        public void typed(char character) {
+            if (!Character.isISOControl(character)) {
+                queueTyped(character);
             }
         }
 
