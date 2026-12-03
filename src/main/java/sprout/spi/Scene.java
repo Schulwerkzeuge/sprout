@@ -36,7 +36,11 @@ public interface Scene {
     /** Die Maustaste wurde gedrückt oder losgelassen. */
     void mouseButton(boolean down);
 
-    /** Das Fenster wurde geschlossen. */
+    /**
+     * Das Fenster wurde geschlossen oder von außen entfernt. BlueJ entfernt zum Beispiel beim Übersetzen alle
+     * Fenster, lässt aber die Java-Maschine samt Sprout weiterlaufen; die Welt darf danach nicht mehr als
+     * aktive Welt gelten. Kann mehrmals aufgerufen werden.
+     */
     void closed();
 
     // Bedienleiste und Inspektor

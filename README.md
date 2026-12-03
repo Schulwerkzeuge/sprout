@@ -241,6 +241,7 @@ Start z. B. mit `java -cp sprout.jar beispiele/stufe2/Verkehr.java` (ab Java 25;
 
 ```
 ./gradlew check jar javadoc
+./gradlew klassendoku         build/klassendoku/Sprout-Klassen.html (Übersicht für Lernende)
 ./gradlew schulpaket          build/distributions/sprout-schulpaket.zip
 ```
 

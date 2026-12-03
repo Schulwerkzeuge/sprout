@@ -91,9 +91,17 @@ public final class Java2DBackend implements Backend {
         JFrame frame = new JFrame(scene.title());
         View view = new View(scene);
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        Timer repaint = new Timer(16, null);
         frame.addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent e) {
+                scene.closed();
+            }
+
+            /** Auch wenn das Fenster von außen entfernt wird, z. B. von BlueJ beim Übersetzen. */
+            @Override
+            public void windowClosed(WindowEvent e) {
+                repaint.stop();
                 scene.closed();
             }
         });
@@ -109,12 +117,13 @@ public final class Java2DBackend implements Backend {
         frame.setLocation(frame.getX() + offset, frame.getY() + offset);
         frame.setVisible(true);
         view.requestFocusInWindow();
-        new Timer(16, e -> {
+        repaint.addActionListener(e -> {
             view.repaint();
             if (bar != null) {
                 bar.refresh();
             }
-        }).start();
+        });
+        repaint.start();
     }
 
     /** Die Bedienleiste unter der Welt: Takt anhalten, Einzelschritt, Zeitlupe, Inspektor. */

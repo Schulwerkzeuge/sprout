@@ -18,7 +18,8 @@ Gebraucht wird nur ein JDK ab Version 17.
 ```
 ./gradlew check        Tests und Abgleich der doppelt vorhandenen Beispielklassen
 ./gradlew schulpaket   build/distributions/sprout-schulpaket.zip
-./gradlew javadoc      Dokumentation der Klassen für Lernende
+./gradlew javadoc      Javadoc mit allen Einzelheiten
+./gradlew klassendoku  Übersicht für Lernende im Stil der Abiturklassen (aus denselben Kommentaren)
 ```
 
 Wie der Code aufgebaut ist und wo man mit dem Lesen anfängt, steht in [ARCHITEKTUR.md](ARCHITEKTUR.md).

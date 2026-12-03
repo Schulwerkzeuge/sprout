@@ -1,7 +1,8 @@
 // Sprout – didaktische Java-Bibliothek für die Sek II
 //   ./gradlew jar          build/libs/sprout.jar
 //   ./gradlew check        Tests (ohne Fenster) und Abgleich der doppelt vorhandenen Beispielklassen
-//   ./gradlew javadoc      Dokumentation der Klassen für Lernende
+//   ./gradlew javadoc      Javadoc (vollständig, mit allen Einzelheiten)
+//   ./gradlew klassendoku  build/klassendoku/Sprout-Klassen.html: Übersicht für Lernende im Stil der Abiturklassen
 //   ./gradlew schulpaket   build/distributions/sprout-schulpaket.zip: beide BlueJ-Projekte zum Kopieren
 //                          (lädt den SQLite-Treiber von Maven Central; ohne Netz: -PsqliteJar=<Datei>)
 
@@ -36,6 +37,10 @@ dependencies {
 }
 
 sourceSets {
+    // Werkzeug, das aus den Javadoc-Kommentaren die Klassendokumentation für Lernende erzeugt
+    doku {
+        java { srcDir 'src/doku/java' }
+    }
     test {
         java {
             // Testklassen im Standardpaket: Eigenbau-Varianten und der Nachbau der Abiturklassen
@@ -112,6 +117,22 @@ tasks.register('kopienPruefen') {
 tasks.named('check') { dependsOn 'kopienPruefen' }
 
 // ------------------------------------------------------------------
+// Klassendokumentation für Lernende (siehe src/doku/java/sprout/doku/Klassendoku.java)
+
+tasks.register('klassendoku', Javadoc) {
+    group = 'documentation'
+    description = 'Erzeugt build/klassendoku/Sprout-Klassen.html'
+    dependsOn 'dokuClasses'
+    source = sourceSets.main.allJava
+    exclude 'sprout/spi/**', 'sprout/java2d/**'
+    classpath = sourceSets.main.output + sourceSets.main.compileClasspath
+    destinationDir = layout.buildDirectory.dir('klassendoku').get().asFile
+    options.encoding = 'UTF-8'
+    options.doclet = 'sprout.doku.Klassendoku'
+    options.docletpath = sourceSets.doku.output.classesDirs.files.toList()
+}
+
+// ------------------------------------------------------------------
 // Schulpaket: beide BlueJ-Projekte mit der frisch gebauten Bibliothek, fertig zum Kopieren
 
 tasks.register('schulpaket', Zip) {
@@ -120,8 +141,11 @@ tasks.register('schulpaket', Zip) {
     archiveFileName = 'sprout-schulpaket.zip'
     destinationDirectory = layout.buildDirectory.dir('distributions')
     def treiber = project.hasProperty('sqliteJar') ? files(project.property('sqliteJar')) : configurations.sqlite
+    dependsOn 'klassendoku', 'javadoc'
     into('sprout-schulpaket') {
         from('schulpaket/LIESMICH.txt')
+        from(tasks.named('klassendoku')) { include 'Sprout-Klassen.html' }
+        into('Javadoc') { from tasks.named('javadoc') }
         from(file('LICENSE')) { rename { 'LIZENZ.txt' } }
         into('Sprout-Projekt') {
             from('bluej-projekt') { exclude '+libs/**' }

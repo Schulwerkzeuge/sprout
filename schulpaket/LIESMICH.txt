@@ -5,6 +5,10 @@ Sprout – Schulpaket
 2. BlueJ: Projekt → Projekt öffnen → Sprout-Projekt. Übersetzen.
 3. Rechtsklick auf Start → systempruefung(): Fenster, Takt, Maus und Tastatur werden geprüft.
 
+Sprout-Klassen.html   Übersicht aller Klassen und Methoden im Stil der Abiturklassen-Dokumentation;
+                      im Browser öffnen, lässt sich auch ausdrucken.
+Javadoc/index.html    dieselben Klassen ausführlicher, im üblichen Javadoc-Format.
+
 Sprout-Projekt   Stufe 1 und 2. Die Klasse Start enthält alle Vorführungen.
 Sprout-Abitur    Nachbau der NRW-Abiturklassen mit den Ansichten von Sprout; Vorführungen über die
                  Klassen Vorfuehrung… → starten(). Der SQLite-Treiber liegt schon in +libs.

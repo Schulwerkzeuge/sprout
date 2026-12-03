@@ -295,6 +295,17 @@ public final class Tests {
             g.setColor("gold");
             check("gold".equals(color.get(teil)), "Gruppe färbt Teile: " + color.get(teil));
         });
+        test("Fenster von außen geschlossen (BlueJ beim Übersetzen): die nächste Figur öffnet eine neue Welt", () -> {
+            World alt = new World(300, 200);
+            Circle vorher = new Circle();
+            check(vorher.getWorld() == alt, "Figur in der alten Welt");
+            alt.start();
+            alt.new SceneView().closed();
+            check(!alt.isRunning(), "Takt der geschlossenen Welt läuft noch");
+            Circle nachher = new Circle();
+            World neu = nachher.getWorld();
+            check(neu != alt && neu == World.getActive() && neu.getWidth() == 800, "keine neue Welt: " + neu);
+        });
         test("Angehalten über die Bedienleiste: Ereignisse warten; stop() im Programm nicht", () -> {
             World w = new World();
             Klickzaehler k = new Klickzaehler(100, 100);

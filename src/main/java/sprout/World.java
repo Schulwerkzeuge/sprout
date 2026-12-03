@@ -58,6 +58,8 @@ public class World {
     private Shape updating;
     /** Mit der Bedienleiste angehalten: Ereignisse warten bis „Weiter“ oder „Einzelschritt“. */
     private volatile boolean heldByToolbar;
+    /** Das Fenster ist zu; neue Figuren kommen dann in eine neue Welt. */
+    private volatile boolean closed;
     private Thread eventThread;
     /** Das Textfeld, das gerade die Tastatur hat, oder null. */
     private TextField focus;
@@ -320,15 +322,18 @@ public class World {
 
         @Override
         public void run() {
-            while (true) {
+            while (!closed) {
                 synchronized (events) {
-                    while (events.isEmpty() || running || heldByToolbar) {
+                    while ((events.isEmpty() || running || heldByToolbar) && !closed) {
                         try {
                             events.wait(200);
                         } catch (InterruptedException e) {
                             return;
                         }
                     }
+                }
+                if (closed) {
+                    return;
                 }
                 synchronized (STUDENT) {
                     if (running || heldByToolbar) {
@@ -735,6 +740,13 @@ public class World {
         @Override
         public void closed() {
             running = false;
+            closed = true;
+            synchronized (LOCK) {
+                if (active == World.this) {
+                    active = null; // die nächste Figur öffnet eine neue Welt mit neuem Fenster
+                }
+            }
+            wakeEvents();
         }
 
         @Override
