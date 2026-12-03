@@ -56,11 +56,21 @@ Hier liegen die schwierigsten Entscheidungen. Kurz zusammengefasst:
 Die Tests in `src/test/java/sprout/Tests.java` halten diese Regeln fest, etwa „keine Ereignisse, solange
 der Konstruktor einer eigenen Figur noch läuft“.
 
-### 4. Zeichnen: `spi/Painter.java`, `spi/Scene.java`, `java2d/Java2DBackend.java`
+### 4. Zeichnen: `spi/Painter.java`, `spi/Scene.java`, `java2d/`
 
-`Painter` ist alles, was eine Zeichentechnik können muss. `Java2DBackend` setzt sie mit Swing um und baut
-das Fenster samt Bedienleiste. Die Zeichenfläche (`View`) vergrößert oder verkleinert die Welt passend zum
-Fenster und rechnet Mauskoordinaten in Weltkoordinaten um; die Welt selbst weiß davon nichts. Wer eine andere Zeichentechnik anbinden will, fängt bei `spi/Backend.java` an.
+`Painter` ist alles, was eine Zeichentechnik können muss. Das Paket `java2d` setzt sie mit Swing um, eine
+Klasse je Aufgabe:
+
+| Klasse | Aufgabe |
+|---|---|
+| `Java2DBackend` | Fenster öffnen, Text messen, Bilder laden, Bildschirmfotos |
+| `SceneWindow` | das Fenster mit Zeichenfläche und Bedienleiste, Lage auf dem Bildschirm |
+| `WorldView` | die Zeichenfläche: vergrößert oder verkleinert die Welt passend zum Fenster und rechnet Mauskoordinaten in Weltkoordinaten um; die Welt selbst weiß davon nichts |
+| `Toolbar` | die Bedienleiste (Takt, Einzelschritt, Zeitlupe, Inspektor, Größe, Maus) |
+| `Keys` | Tastennamen wie `"left"` und Einfügen aus der Zwischenablage |
+| `Java2DPainter` | die Zeichenbefehle der Figuren in Java2D |
+
+Wer eine andere Zeichentechnik anbinden will, fängt bei `spi/Backend.java` an.
 
 ### 5. Gruppen und Bedienelemente: `Group.java`, `Button.java`, `TextField.java`
 
