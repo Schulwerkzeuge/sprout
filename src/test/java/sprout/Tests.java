@@ -564,6 +564,88 @@ public final class Tests {
             }
             check(view.size() > 0, "die Ansicht zeigt trotzdem etwas");
         });
+        test("Fehler in update() steht in der Bedienleiste", () -> {
+            World w = new World();
+            Kaputt kaputt = new Kaputt();
+            WorldScene scene = new WorldScene(w);
+            java.io.PrintStream err = System.err;
+            System.setErr(new java.io.PrintStream(java.io.OutputStream.nullOutputStream()));
+            try {
+                w.start();
+                waitFor(() -> scene.problem() != null);
+            } finally {
+                System.setErr(err);
+            }
+            check("Fehler in Kaputt – siehe Terminal".equals(scene.problem()), "war " + scene.problem());
+            kaputt.remove();
+            w.start();
+            check(scene.problem() == null, "nach dem Neustart ist die Meldung weg");
+            w.stop();
+        });
+        test("NaN und unendlich werden erklärt", () -> {
+            new World();
+            Circle c = new Circle(10, 20, 5);
+            expect(() -> c.moveTo(0.0 / 0, 5), "Die Stelle (NaN|5.0) gibt es nicht");
+            expect(() -> c.moveBy(1 / 0.0, 0), "beim Teilen durch 0");
+            expect(() -> c.forward(0.0 / 0), "gibt es nicht");
+            expect(() -> c.turnLeft(0.0 / 0), "Der Winkel");
+            expect(() -> c.scale(1 / 0.0), "Der Faktor");
+            expect(() -> new Circle(1, 1, 1 / 0.0), "Der Radius");
+            expect(() -> new Circle(0.0 / 0, 1, 1), "gibt es nicht");
+            check(c.getX() == 10 && c.getY() == 20 && c.getRotation() == 0, "die Figur bleibt, wie sie war");
+            expect(() -> c.setColor(""), "leerer Text");
+        });
+        test("Text: mehrere Zeilen und einzelnes Zeichen", () -> {
+            World w = new World();
+            Text t = new Text(100, 100, "eins\nzwei\ndrei");
+            List<String> drawn = new ArrayList<>();
+            synchronized (World.LOCK) {
+                new WorldScene(w).paint(new NullPainter() {
+                    @Override
+                    public void text(String text, double size, int argb) {
+                        drawn.add(text);
+                    }
+                });
+            }
+            check(drawn.equals(List.of("eins", "zwei", "drei")), "war " + drawn);
+            check(t.contains(100, 70) && !new Text(300, 100, "eins").contains(300, 70), "drei Zeilen sind höher als eine");
+            t.setText('a');
+            check(t.getText().equals("a"), "war " + t.getText());
+        });
+        test("Ausgabebereich: sehr lange Zeile bremst das Zeichnen nicht", () -> {
+            World w = new World();
+            TextArea area = new TextArea(400, 300, 300, 200);
+            area.append("wort ".repeat(400));
+            NullPainter painter = new NullPainter();
+            long nanos = 0;
+            synchronized (World.LOCK) {
+                for (int i = 0; i < 30; i++) {
+                    long start = System.nanoTime();
+                    w.paint(painter);
+                    nanos = System.nanoTime() - start;
+                }
+            }
+            check(nanos < 10_000_000, "letztes Bild " + nanos / 1e6 + " ms");
+            check(area.getLineCount() == 1, "Umbrüche durch die Breite zählen nicht");
+        });
+        test("Lange Spur des Stifts: Zwischenbild zeigt dasselbe wie direktes Zeichnen", () -> {
+            World w = new World(300, 200);
+            Pen pen = new Pen();
+            for (int i = 0; i < 1500; i++) {
+                pen.moveTo(150 + 140 * Math.cos(i * 0.1), 100 + 90 * Math.sin(i * 0.13));
+            }
+            check(sprout.java2d.RecordingProbe.traceLayerDifference(new WorldScene(w), () -> {
+                pen.setColor("red");
+                pen.moveTo(20, 20);
+            }) <= 3, "nach neuen Linien");
+            check(sprout.java2d.RecordingProbe.traceLayerDifference(new WorldScene(w), () -> {
+                w.clear();
+                Pen fresh = new Pen();
+                for (int i = 0; i < 600; i++) {
+                    fresh.moveTo(i % 300, i % 200);
+                }
+            }) <= 3, "nach clear() und einer neuen Spur");
+        });
         test("clear() leert die Welt", () -> {
             World w = new World();
             Circle c = new Circle();
@@ -770,6 +852,13 @@ public final class Tests {
         @Override
         public void onKey(String key) {
             lastKey = key;
+        }
+    }
+
+    static final class Kaputt extends Circle {
+        @Override
+        public void update() {
+            throw new IllegalStateException("Absicht");
         }
     }
 

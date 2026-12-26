@@ -59,6 +59,10 @@ public class GraphView extends StructureView {
     /** Das Gewicht steht bei solchen Kanten weiter außen als die Kante selbst. */
     private static final double TWIN_WEIGHT_FACTOR = 2.4;
     private static final double ARROW_GAP_BEFORE_VERTEX = 2;
+    // Markiertes ist nicht nur an der Farbe zu erkennen (Farbfehlsichtigkeit, Schwarz-Weiß-Druck): Knoten haben
+    // einen zweiten Ring, Kanten sind dicker, Matrixfelder haben einen inneren Rahmen
+    private static final double MARK_RING_GAP = 4;
+    private static final double MARK_FRAME_INSET = 7;
     private static final double WEIGHT_BOX_PADDING = 8;
     private static final double WEIGHT_CHAR_WIDTH = 7.5;
     private static final double WEIGHT_BOX_HEIGHT = 18;
@@ -377,7 +381,8 @@ public class GraphView extends StructureView {
             double directionY = (to[1] - from[1]) / length;
             double beforeTarget = radius + ARROW_GAP_BEFORE_VERTEX;
             arrow(from[0] + offsetX + directionX * radius, from[1] + offsetY + directionY * radius,
-                to[0] + offsetX - directionX * beforeTarget, to[1] + offsetY - directionY * beforeTarget, color);
+                to[0] + offsetX - directionX * beforeTarget, to[1] + offsetY - directionY * beforeTarget, color,
+                marked ? MARKED_EDGE_WIDTH : EDGE_WIDTH);
         } else {
             Line line = keep(new Line(from[0], from[1], to[0], to[1]));
             line.setColor(color);
@@ -405,6 +410,9 @@ public class GraphView extends StructureView {
         Circle circle = keep(new Circle(position[0], position[1], radius));
         circle.setColor(marked ? CURRENT : BOX);
         circle.setBorderColor(marked ? MARK_BORDER : BOX_BORDER);
+        if (marked) {
+            markRing(position[0], position[1], radius + MARK_RING_GAP);
+        }
         String label = data.labels.get(vertex);
         if (label.length() > MAX_LABEL_CHARS) {
             label = label.substring(0, MAX_LABEL_CHARS - 1) + "…";
@@ -412,12 +420,27 @@ public class GraphView extends StructureView {
         text(position[0], position[1], label, NOTE_SIZE, LABEL_COLOR);
     }
 
-    /** Unten links: ein oranger Punkt mit dem Wort „markiert“. */
+    private void markRing(double x, double y, double ringRadius) {
+        Circle ring = keep(new Circle(x, y, ringRadius));
+        ring.setColor("none");
+        ring.setBorderColor(MARK_BORDER);
+    }
+
+    /** Der innere Rahmen eines markierten Matrixfelds. */
+    private void markFrame(double x, double y, double cellSize) {
+        double size = Math.max(1, cellSize - MARK_FRAME_INSET);
+        Rectangle frame = keep(new Rectangle(x, y, size, size));
+        frame.setColor("none");
+        frame.setBorderColor(MARK_BORDER);
+    }
+
+    /** Unten links: ein oranger Punkt mit Ring und das Wort „markiert“. */
     private void drawLegend() {
         double y = height / 2 - LEGEND_ABOVE_BOTTOM;
         Circle dot = keep(new Circle(-width / 2 + LEGEND_DOT_X, y, LEGEND_DOT_RADIUS));
         dot.setColor(CURRENT);
         dot.setBorderColor(MARK_BORDER);
+        markRing(-width / 2 + LEGEND_DOT_X, y, LEGEND_DOT_RADIUS + MARK_RING_GAP);
         text(-width / 2 + LEGEND_TEXT_X, y, "markiert", NOTE_SIZE, MUTED);
     }
 
@@ -476,6 +499,10 @@ public class GraphView extends StructureView {
             box(alongX, headerY, cellSize, cellSize, fill);
             text(alongX, headerY, label, textSize, LABEL_COLOR);
             box(headerX, alongY, cellSize, cellSize, fill);
+            if (data.marked.get(i)) {
+                markFrame(alongX, headerY, cellSize);
+                markFrame(headerX, alongY, cellSize);
+            }
             text(headerX, alongY, label, textSize, LABEL_COLOR);
         }
     }
@@ -505,6 +532,9 @@ public class GraphView extends StructureView {
                 Rectangle cell = keep(new Rectangle(x, y, cellSize, cellSize));
                 cell.setColor(markedAt[row][column] ? MATRIX_MARKED : hasEdge ? BOX : "white");
                 cell.setBorderColor(MATRIX_GRID);
+                if (markedAt[row][column]) {
+                    markFrame(x, y, cellSize);
+                }
                 String content;
                 if (hasEdge) {
                     content = weighted ? GraphReader.format(weight) : "1";

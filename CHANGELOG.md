@@ -2,10 +2,30 @@
 
 Was sich zwischen den Fassungen von Sprout geändert hat. Die Nummern folgen dem Muster
 Hauptversion.Nebenversion.Korrektur: Solange die Hauptversion 0 ist, kann sich noch etwas ändern;
-bisher laufen alle Programme der Lernenden mit jeder neuen Fassung unverändert weiter.
+Änderungen, die alte Programme betreffen, sind ausdrücklich genannt.
 
 Wie man eine neue Fassung ins eigene BlueJ-Projekt holt, steht in der README unter
 „Neue Sprout-Fassung ins eigene Projekt holen“.
+
+## 0.3.0
+
+### Für den Unterricht
+
+- **Fehler sichtbar:** Stürzt `update()`, `onClick()` oder `onKey()` ab, steht das jetzt in Rot in der
+  Bedienleiste, z. B. „Fehler in Ball – siehe Terminal“, statt nur „Takt angehalten“.
+- **NaN und unendlich:** `moveTo`, `moveBy`, `scale` usw. melden ungültige Werte (etwa nach `0.0/0`) mit einer
+  Erklärung. Bisher verschwand die Figur ohne Meldung. Programme, in denen das unbemerkt vorkam, halten jetzt an.
+- **Text:** `"eins\nzwei"` steht in zwei Zeilen; `setText('a')` zeigt den Buchstaben statt der Zahl 97.
+- **Markierungen nicht nur über die Farbe:** Markierte Knoten haben einen zweiten Ring, markierte gerichtete Kanten
+  sind dicker (ungerichtete waren es schon), markierte Matrixfelder haben einen inneren Rahmen, hervorgehobene
+  Balken einen schwarzen Rand. Das hilft bei Rot-Grün-Schwäche und im Schwarz-Weiß-Druck.
+- **Stift:** Lange Spuren bremsen nicht mehr. 30 000 Linien: etwa 55 statt 11 Bilder pro Sekunde.
+- **Ausgabebereich:** Sehr lange Zeilen bremsen nicht mehr.
+
+### Im Quelltext
+
+- Tests mit echtem Fenster laufen mit `./gradlew fensterTests` und bei GitHub mit virtuellem Bildschirm.
+- Neue Klasse `TraceLayer` (die Spur der Stifte als Bild).
 
 ## 0.2.1
 

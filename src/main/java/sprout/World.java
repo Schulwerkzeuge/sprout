@@ -72,6 +72,8 @@ public class World {
     /** Klicks und Tasten, die auf ihre Zustellung warten. */
     private final List<Input> events = new ArrayList<>();
     private Shape updating;
+    /** Für die Bedienleiste, z. B. "Fehler in Ball – siehe Terminal"; null, wenn alles läuft. */
+    private volatile String problem;
     /** Mit der Bedienleiste angehalten: Ereignisse warten bis „Weiter“ oder „Einzelschritt“. */
     private volatile boolean heldByToolbar;
     /** Das Fenster ist zu; neue Figuren kommen dann in eine neue Welt. */
@@ -95,8 +97,8 @@ public class World {
                 + "angegeben war " + width + " × " + height + ".");
         }
         if (Thread.holdsLock(LOCK)) {
-            throw new IllegalStateException("Eine neue Welt kann nicht innerhalb von update() erzeugt werden. "
-                + "Erzeuge alle Welten vor start().");
+            throw new IllegalStateException("Eine neue Welt kann nicht erzeugt werden, während eine andere gezeichnet "
+                + "wird (z. B. in toString() eines angezeigten Objekts).");
         }
         this.width = width;
         this.height = height;
@@ -191,6 +193,7 @@ public class World {
             }
             started = true;
             running = true;
+            problem = null;
             ticker = new Ticker();
             ticker.start();
         }
@@ -326,6 +329,7 @@ public class World {
             }
             stepping = true;
         }
+        problem = null;
         new SingleStep().start();
     }
 
@@ -413,8 +417,12 @@ public class World {
                         continue; // inzwischen gestartet oder angehalten
                     }
                     try {
-                        for (Delivery delivery : collectEvents()) {
+                        List<Delivery> deliveries = collectEvents();
+                        for (Delivery delivery : deliveries) {
                             deliver(delivery);
+                        }
+                        if (!deliveries.isEmpty()) {
+                            problem = null; // diesmal ging es gut
                         }
                     } catch (RuntimeException | Error e) {
                         report(e, "Fehler beim Bearbeiten eines Klicks oder einer Taste");
@@ -550,8 +558,21 @@ public class World {
     private void report(Throwable e, String what) {
         Shape shape = updating;
         updating = null;
-        System.err.println(what + (shape != null ? " (Klasse " + shape.getClass().getSimpleName() + ")" : "") + ":");
+        String where = shape == null ? null : className(shape);
+        System.err.println(what + (where != null ? " (Klasse " + where + ")" : "") + ":");
         e.printStackTrace();
+        problem = "Fehler" + (where != null ? " in " + where : "") + " – siehe Terminal";
+    }
+
+    /** Der Name der Klasse; eine anonyme Klasse hat keinen, dann der ihrer Oberklasse. */
+    private static String className(Shape shape) {
+        Class<?> type = shape.getClass();
+        return type.isAnonymousClass() ? type.getSuperclass().getSimpleName() : type.getSimpleName();
+    }
+
+    /** Was zuletzt schiefging, als kurzer Text für die Bedienleiste, oder null. */
+    String problem() {
+        return problem;
     }
 
     /** Der Takt-Thread ruft step() so oft pro Sekunde auf, wie setSpeed festlegt. */
@@ -639,6 +660,7 @@ public class World {
             double[] segment = trace.get(i); // x1, y1, x2, y2, Linienstärke
             painter.line(segment[0], segment[1], segment[2], segment[3], segment[4], traceColors.get(i));
         }
+        painter.traceEnd();
         for (Shape shape : shapes) {
             shape.paintTree(painter);
         }

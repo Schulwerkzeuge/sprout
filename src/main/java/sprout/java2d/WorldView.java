@@ -56,6 +56,7 @@ final class WorldView extends JPanel implements KeyListener, MouseListener, Mous
     /** Was gerade zu sehen ist, und eine zweite Aufzeichnung zum Vergleichen (werden abwechselnd benutzt). */
     private Recording shown;
     private Recording next = new Recording();
+    private final TraceLayer trace = new TraceLayer();
 
     WorldView(Scene scene) {
         this.scene = scene;
@@ -235,7 +236,7 @@ final class WorldView extends JPanel implements KeyListener, MouseListener, Mous
                     shown = new Recording();
                     shown.record(scene);
                 }
-                Java2DBackend.render(shown, scene.width(), scene.height(), world);
+                Java2DBackend.render(shown, scene.width(), scene.height(), world, trace);
                 if (inspecting) {
                     paintOutlines(world);
                 }

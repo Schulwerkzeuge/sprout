@@ -32,6 +32,8 @@ final class Recording implements Painter {
     private static final int IMAGE = 9;          // das Bild steht in objects
 
     private static final int INITIAL_CAPACITY = 256;
+    /** So viele Zahlen gehören zu einem LINE-Befehl. */
+    private static final int NUMBERS_PER_LINE = 6;
 
     private int background;
     private int[] ops = new int[INITIAL_CAPACITY];
@@ -40,6 +42,8 @@ final class Recording implements Painter {
     private int numberCount;
     private Object[] objects = new Object[INITIAL_CAPACITY / 4];
     private int objectCount;
+    /** Die ersten Befehle sind die Linien der Stifte (nur LINE); so viele sind es. */
+    private int traceLines;
 
     /** Zeichnet die Szene auf; die Sperre der Welt ist nur währenddessen belegt. */
     void record(Scene scene) {
@@ -47,6 +51,7 @@ final class Recording implements Painter {
         numberCount = 0;
         Arrays.fill(objects, 0, objectCount, null); // alte Texte und Bilder nicht festhalten
         objectCount = 0;
+        traceLines = 0;
         synchronized (scene.lock()) {
             background = scene.background();
             scene.paint(this);
@@ -68,9 +73,24 @@ final class Recording implements Painter {
 
     /** Führt die aufgezeichneten Befehle der Reihe nach aus. */
     void replay(Painter target) {
-        int number = 0;
+        replay(target, 0, opCount);
+    }
+
+    /** Wie replay, aber ohne die Linien der Stifte (siehe {@link TraceLayer}). */
+    void replayWithoutTrace(Painter target) {
+        replay(target, traceLines, opCount);
+    }
+
+    /** Zeichnet nur die Linien der Stifte, ab der Linie mit der Nummer firstLine. */
+    void replayTrace(Painter target, int firstLine) {
+        replay(target, firstLine, traceLines);
+    }
+
+    /** Führt die Befehle first bis vor end aus; first darf höchstens traceLines sein. */
+    private void replay(Painter target, int first, int end) {
+        int number = first * NUMBERS_PER_LINE; // bis dahin gibt es nur Linien
         int object = 0;
-        for (int i = 0; i < opCount; i++) {
+        for (int i = first; i < end; i++) {
             switch (ops[i]) {
                 case PUSH -> target.push();
                 case POP -> target.pop();
@@ -104,7 +124,7 @@ final class Recording implements Painter {
                 case LINE -> {
                     target.line(numbers[number], numbers[number + 1], numbers[number + 2], numbers[number + 3],
                         numbers[number + 4], (int) numbers[number + 5]);
-                    number += 6;
+                    number += NUMBERS_PER_LINE;
                 }
                 case TEXT -> {
                     target.text((String) objects[object++], numbers[number], (int) numbers[number + 1]);
@@ -114,6 +134,25 @@ final class Recording implements Painter {
                 default -> throw new IllegalStateException("unbekannter Zeichenbefehl " + ops[i]);
             }
         }
+    }
+
+    int traceLines() {
+        return traceLines;
+    }
+
+    /** Ob die Spur mit den ersten count Linien aus lines beginnt. */
+    boolean traceBeginsWith(double[] lines, int count) {
+        int length = count * NUMBERS_PER_LINE;
+        return count <= traceLines && Arrays.equals(numbers, 0, length, lines, 0, length);
+    }
+
+    /** Ergänzt target, das schon known Linien enthält, um die übrigen Linien der Spur (bei Bedarf in einem neuen Feld). */
+    double[] copyTrace(double[] target, int known) {
+        int from = known * NUMBERS_PER_LINE;
+        int length = traceLines * NUMBERS_PER_LINE;
+        double[] result = target.length >= length ? target : Arrays.copyOf(target, Math.max(length, 2 * target.length));
+        System.arraycopy(numbers, from, result, from, length - from);
+        return result;
     }
 
     private double[] copy(int from, int length) {
@@ -170,6 +209,11 @@ final class Recording implements Painter {
     public void line(double x1, double y1, double x2, double y2, double width, int argb) {
         op(LINE);
         add(x1, y1, x2, y2, width, argb);
+    }
+
+    @Override
+    public void traceEnd() {
+        traceLines = opCount;
     }
 
     @Override

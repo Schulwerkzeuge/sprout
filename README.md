@@ -3,7 +3,7 @@
 Eine didaktische Java-Bibliothek für den Informatikunterricht in der Sekundarstufe II (NRW),
 von den ersten Objekten in der EF bis zu den Abiturklassen in der Q-Phase.
 
-**Stand:** Version 0.2, erste Erprobung im Unterricht. Was sich geändert hat, steht in [CHANGELOG.md](CHANGELOG.md). Fertig sind Stufe 1 und 2 (Objekte benutzen,
+**Stand:** Version 0.3, erste Erprobung im Unterricht. Was sich geändert hat, steht in [CHANGELOG.md](CHANGELOG.md). Fertig sind Stufe 1 und 2 (Objekte benutzen,
 eigene Klassen, Takt, Ereignisse, Bedienelemente) und die Ansichten für die Abiturklassen der Q-Phase
 (Stapel, Schlange, Liste, Binärbaum, Graph, Datenbank, Netzwerk). 3D folgt.
 
@@ -61,10 +61,12 @@ Die Bibliothek steckt in jedem Projekt als Datei `+libs/sprout.jar`. Für eine n
 1. BlueJ schließen (BlueJ lädt `+libs` nur beim Start).
 2. Die neue `sprout.jar` aus dem Schulpaket über die alte kopieren, in jedem Projekt, das sie nutzt.
 3. BlueJ öffnen, links auf „Übersetzen“ klicken, dann `Start` → `systempruefung()`.
-   Im Fenster steht die Fassung, z. B. „Java 25 · Sprout 0.2.0 läuft“.
+   Im Fenster steht die Fassung, z. B. „Java 25 · Sprout 0.3.0 läuft“.
 
 Eigene Klassen und Projekte bleiben dabei unverändert. Was sich zwischen den Fassungen geändert hat,
-steht in [CHANGELOG.md](CHANGELOG.md); bisher funktionieren alte Programme mit jeder neuen Fassung.
+steht in [CHANGELOG.md](CHANGELOG.md); alte Programme funktionieren mit
+jeder neuen Fassung. Einzige Ausnahme: Seit 0.3.0 hält ein Programm mit einer Erklärung an, wenn es eine Figur
+nach `NaN` oder „unendlich“ bewegt; bisher verschwand sie nur.
 
 ## Die Klassen
 
@@ -273,11 +275,10 @@ Start z. B. mit `java -cp sprout.jar beispiele/stufe2/Verkehr.java` (ab Java 25;
 ./gradlew schulpaket          build/distributions/sprout-schulpaket.zip
 ```
 
-Die Tests laufen ohne Fenster und brauchen keine weiteren Bibliotheken. `src/test/java/sprout/InputTest.java`
-prüft Tastatur und Maus im echten Fenster, `src/test/java/sprout/viz/GraphDragTest.java` das Verschieben
-von Knoten und `src/test/java/sprout/viz/ViewClickTest.java` das Umschalten per Klick ohne laufenden Takt
-und `src/test/java/sprout/ScaleTest.java` Klicks im vergrößerten und verkleinerten Fenster (alle vier
-brauchen eine Anzeige).
+Die Tests laufen ohne Fenster und brauchen keine weiteren Bibliotheken. Dazu kommen Tests mit echtem Fenster:
+Tastatur und Maus, Klicks im vergrößerten und verkleinerten Fenster, Fensterwechsel bei gedrückter Taste, Verschieben
+von Knoten und Umschalten der Ansichten. Sie übernehmen kurz Maus und Tastatur und starten mit
+`./gradlew fensterTests`, ohne Bildschirm mit `xvfb-run -a -s "-screen 0 1024x768x24" ./gradlew fensterTests`.
 
 ## Aufbau
 

@@ -215,6 +215,10 @@ public abstract class StructureView extends Group implements Refreshable {
 
     /** Ein Pfeil von (x1|y1) nach (x2|y2) mit Spitze am Ende. */
     final void arrow(double x1, double y1, double x2, double y2, String color) {
+        arrow(x1, y1, x2, y2, color, ARROW_WIDTH);
+    }
+
+    final void arrow(double x1, double y1, double x2, double y2, String color, double width) {
         double length = Math.hypot(x2 - x1, y2 - y1);
         if (length < 1) {
             return;
@@ -222,7 +226,7 @@ public abstract class StructureView extends Group implements Refreshable {
         double directionX = (x2 - x1) / length;
         double directionY = (y2 - y1) / length;
         Line line = keep(new Line(x1, y1, x2 - directionX * ARROW_LINE_GAP, y2 - directionY * ARROW_LINE_GAP));
-        line.setWidth(ARROW_WIDTH);
+        line.setWidth(width);
         line.setColor(color);
         Triangle head = keep(new Triangle(x2 - directionX * ARROW_HEAD / 2, y2 - directionY * ARROW_HEAD / 2,
             ARROW_HEAD, ARROW_HEAD));

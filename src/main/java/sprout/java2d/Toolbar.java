@@ -39,6 +39,7 @@ final class Toolbar extends JPanel {
     private static final int LABEL_SPACING = 8;
     private static final float FONT_SIZE = 12f;
     private static final Color TEXT_COLOR = new Color(0x546e7a);
+    private static final Color PROBLEM_COLOR = new Color(0xb71c1c);
     private static final Color LINE_COLOR = new Color(0xcfd8dc);
     /** Die längste Mausangabe; danach richtet sich die feste Breite des Feldes. */
     private static final String WIDEST_MOUSE_TEXT = "Maus (4000|4000)";
@@ -49,7 +50,7 @@ final class Toolbar extends JPanel {
     private final JButton step = new JButton("Einzelschritt");
     private final JToggleButton slow = new JToggleButton("Zeitlupe");
     private final JToggleButton inspect = new JToggleButton("Inspektor");
-    /** "Takt läuft", "Takt angehalten" usw. */
+    /** "Takt läuft", "Takt angehalten" usw. oder in Rot, dass ein Fehler aufgetreten ist. */
     private final JLabel status = new JLabel();
     /** Größe der Welt und, falls verkleinert oder vergrößert, der Maßstab der Anzeige. */
     private final JLabel size = new JLabel();
@@ -145,6 +146,7 @@ final class Toolbar extends JPanel {
         // der Zustand des Takts wird mit seiner längsten Fassung gerechnet, damit die Leiste nicht springt
         FontMetrics metrics = status.getFontMetrics(status.getFont());
         int statusWidth = Math.max(metrics.stringWidth("Takt läuft langsam"), metrics.stringWidth("Takt angehalten")) + 4;
+        statusWidth = Math.max(statusWidth, status.getPreferredSize().width); // eine Fehlermeldung kann länger sein
         int x = GAP;
         int rowHeight = 0;
         int height = ROW_GAP;
@@ -171,8 +173,11 @@ final class Toolbar extends JPanel {
         run.setText(running || !ticker ? "Anhalten" : "Weiter");
         step.setEnabled(ticker && !running);
         slow.setEnabled(ticker);
+        String problem = scene.problem();
         String statusText;
-        if (!ticker) {
+        if (problem != null) {
+            statusText = problem;
+        } else if (!ticker) {
             statusText = "ohne Takt";
         } else if (!running) {
             statusText = "Takt angehalten";
@@ -181,6 +186,8 @@ final class Toolbar extends JPanel {
         }
         if (!statusText.equals(status.getText())) {
             status.setText(statusText);
+            status.setForeground(problem != null ? PROBLEM_COLOR : TEXT_COLOR);
+            revalidate();
         }
         String mouseText = view.mouseDescription();
         if (!mouseText.equals(mouse.getText())) {

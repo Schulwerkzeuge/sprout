@@ -15,8 +15,13 @@ public class TextArea extends Shape {
 
     private static final double TEXT_SIZE = 14;
     private static final double PAD = 8;
+    private static final double BORDER_WIDTH = 1.5;
+    private static final int TEXT_COLOR = 0xff212121;
+    private static final double LINE_HEIGHT = TEXT_SIZE * 1.45;
     private static final int MAX_LINES = 1000;
     private List<String> lines;
+    /** Zu jeder Zeile ihre umbrochene Fassung oder null; Umbrechen ist zu langsam, um es in jedem Bild zu tun. */
+    private List<List<String>> wrapped;
     private double width;
     private double height;
 
@@ -29,6 +34,7 @@ public class TextArea extends Shape {
             this.width = width;
             this.height = height;
             this.lines = new ArrayList<>();
+            this.wrapped = new ArrayList<>();
             setBorderColorRaw("#90A4AE");
         }
         ready();
@@ -37,11 +43,13 @@ public class TextArea extends Shape {
     /** Der Auftrag hängt eine Zeile an (enthält der Text Zeilenumbrüche, entsprechend mehrere). */
     public void append(String text) {
         synchronized (World.LOCK) {
-            for (String line : String.valueOf(text).split("\n", -1)) {
+            for (String line : String.valueOf(text).split("\\R", -1)) {
                 lines.add(line);
+                wrapped.add(null);
             }
             while (lines.size() > MAX_LINES) {
                 lines.remove(0);
+                wrapped.remove(0);
             }
         }
     }
@@ -50,6 +58,7 @@ public class TextArea extends Shape {
     public void setText(String text) {
         synchronized (World.LOCK) {
             lines.clear();
+            wrapped.clear();
             if (text != null && !text.isEmpty()) {
                 append(text);
             }
@@ -84,10 +93,7 @@ public class TextArea extends Shape {
         List<String> out = new ArrayList<>();
         String rest = line;
         while (textWidth(rest) > inner && rest.length() > 1) {
-            int cut = rest.length();
-            while (cut > 1 && textWidth(rest.substring(0, cut)) > inner) {
-                cut--;
-            }
+            int cut = fittingLength(rest, inner);
             int space = rest.lastIndexOf(' ', cut);
             if (space > 0) {
                 cut = space;
@@ -97,6 +103,21 @@ public class TextArea extends Shape {
         }
         out.add(rest);
         return out;
+    }
+
+    /** Wie viele Zeichen vom Anfang des Textes in die Breite passen (mindestens 1), durch Halbieren gesucht. */
+    private static int fittingLength(String text, double inner) {
+        int fits = 1;
+        int tooLong = text.length() + 1;
+        while (tooLong - fits > 1) {
+            int middle = (fits + tooLong) / 2;
+            if (textWidth(text.substring(0, middle)) <= inner) {
+                fits = middle;
+            } else {
+                tooLong = middle;
+            }
+        }
+        return fits;
     }
 
     private double[] xs() {
@@ -113,29 +134,31 @@ public class TextArea extends Shape {
             painter.fillPolygon(xs(), ys(), color());
         }
         if (Colors.isVisible(borderColor())) {
-            painter.strokePolygon(xs(), ys(), 1.5, borderColor());
+            painter.strokePolygon(xs(), ys(), BORDER_WIDTH, borderColor());
         }
         double inner = width - 2 * PAD;
-        double lineH = TEXT_SIZE * 1.45;
-        int fit = Math.max(1, (int) ((height - 2 * PAD) / lineH));
+        int fit = Math.max(1, (int) ((height - 2 * PAD) / LINE_HEIGHT));
         // von unten nach oben füllen, bis der Bereich voll ist
         List<String> shown = new ArrayList<>();
         for (int i = lines.size() - 1; i >= 0 && shown.size() < fit; i--) {
-            List<String> w = wrap(lines.get(i), inner);
-            for (int j = w.size() - 1; j >= 0 && shown.size() < fit; j--) {
-                shown.add(0, w.get(j));
+            if (wrapped.get(i) == null) {
+                wrapped.set(i, wrap(lines.get(i), inner));
+            }
+            List<String> parts = wrapped.get(i);
+            for (int j = parts.size() - 1; j >= 0 && shown.size() < fit; j--) {
+                shown.add(0, parts.get(j));
             }
         }
-        double top = -height / 2 + PAD + lineH / 2;
+        double top = -height / 2 + PAD + LINE_HEIGHT / 2;
         for (int i = 0; i < shown.size(); i++) {
             String line = shown.get(i);
             if (line.isEmpty()) {
                 continue;
             }
-            double w = textWidth(line);
+            double lineWidth = textWidth(line);
             painter.push();
-            painter.transform(-width / 2 + PAD + w / 2, top + i * lineH, 0, 1);
-            painter.text(line, TEXT_SIZE, 0xff212121);
+            painter.transform(-width / 2 + PAD + lineWidth / 2, top + i * LINE_HEIGHT, 0, 1);
+            painter.text(line, TEXT_SIZE, TEXT_COLOR);
             painter.pop();
         }
     }

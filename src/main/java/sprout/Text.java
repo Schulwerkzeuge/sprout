@@ -6,11 +6,15 @@ import sprout.Geometry.Part;
 import sprout.Geometry.Transform;
 import sprout.spi.Painter;
 
-/** Ein Text, positioniert über seinen Mittelpunkt. Die Farbe ist die Schriftfarbe. */
+/**
+ * Ein Text, positioniert über seinen Mittelpunkt. Die Farbe ist die Schriftfarbe.
+ * Mit {@code \n} im Text beginnt eine neue Zeile; jede Zeile steht mittig.
+ */
 public class Text extends Shape {
 
     private String content;
     private double size = 24;
+    private double lineHeight;
     private double measuredWidth;
     private double measuredHeight;
 
@@ -44,6 +48,11 @@ public class Text extends Shape {
         setText(String.valueOf(number));
     }
 
+    /** Der Auftrag ändert den angezeigten Text in ein einzelnes Zeichen. */
+    public void setText(char character) {
+        setText(String.valueOf(character));
+    }
+
     /** Die Anfrage liefert den angezeigten Text. */
     public String getText() {
         synchronized (World.LOCK) {
@@ -68,15 +77,37 @@ public class Text extends Shape {
     }
 
     private void measure() {
-        double[] wh = World.backend().measureText(content, size);
-        measuredWidth = wh[0];
-        measuredHeight = wh[1];
+        String[] lines = lines();
+        measuredWidth = 0;
+        for (String line : lines) {
+            double[] widthAndHeight = World.backend().measureText(line, size);
+            measuredWidth = Math.max(measuredWidth, widthAndHeight[0]);
+            lineHeight = widthAndHeight[1];
+        }
+        measuredHeight = lines.length * lineHeight;
+    }
+
+    private String[] lines() {
+        return content.split("\\R", -1);
     }
 
     @Override
     void paintShape(Painter painter) {
-        if (Colors.isVisible(color()) && !content.isEmpty()) {
-            painter.text(content, size, color());
+        if (!Colors.isVisible(color())) {
+            return;
+        }
+        String[] lines = lines();
+        if (lines.length == 1 && !content.isEmpty()) {
+            painter.text(content, size, color()); // der häufigste Fall, ohne Verschieben
+            return;
+        }
+        for (int i = 0; i < lines.length; i++) {
+            if (!lines[i].isEmpty()) {
+                painter.push();
+                painter.transform(0, (i - (lines.length - 1) / 2.0) * lineHeight, 0, 1);
+                painter.text(lines[i], size, color());
+                painter.pop();
+            }
         }
     }
 

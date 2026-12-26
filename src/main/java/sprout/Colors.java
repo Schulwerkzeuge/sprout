@@ -137,6 +137,9 @@ final class Colors {
             throw new IllegalArgumentException("Es wurde keine Farbe angegeben (null). Beispiel: \"red\".");
         }
         String name = color.trim().toLowerCase();
+        if (name.isEmpty()) {
+            throw new IllegalArgumentException("Es wurde keine Farbe angegeben (leerer Text). Beispiel: \"red\".");
+        }
         if (name.equals("none") || name.equals("transparent")) {
             return NONE;
         }

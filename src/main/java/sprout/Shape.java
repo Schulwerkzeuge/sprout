@@ -15,6 +15,9 @@ import sprout.spi.Painter;
  */
 public abstract class Shape {
 
+    private static final String EXPLAIN_NOT_FINITE =
+        "NaN (keine Zahl) und Infinity (unendlich) entstehen z. B. beim Teilen durch 0 oder bei Math.sqrt(-1).";
+
     private double x;
     private double y;
     private double rotation;
@@ -41,6 +44,7 @@ public abstract class Shape {
 
     /** Nur innerhalb der Bibliothek: eigene Figuren erben von einer der fertigen Figuren. */
     Shape(double x, double y, String defaultColor) {
+        checkPoint(x, y);
         World activeWorld = World.active();
         synchronized (World.LOCK) {
             this.x = x;
@@ -110,6 +114,7 @@ public abstract class Shape {
     }
 
     private void place(double nx, double ny) {
+        checkPoint(nx, ny);
         double oldX = x;
         double oldY = y;
         x = nx;
@@ -157,9 +162,7 @@ public abstract class Shape {
 
     /** Der Auftrag vergrößert die Figur um den Faktor (2 = doppelt so groß, 0.5 = halb so groß). */
     public void scale(double factor) {
-        if (!(factor > 0)) {
-            throw new IllegalArgumentException("Der Faktor muss größer als 0 sein, war aber " + factor + ".");
-        }
+        checkPositive("Der Faktor", factor);
         synchronized (World.LOCK) {
             scale *= factor;
         }
@@ -441,13 +444,28 @@ public abstract class Shape {
         return parts;
     }
 
+    /** Eine Figur an der Stelle NaN oder unendlich wäre einfach verschwunden; besser gleich sagen, woran es liegt. */
+    private static void checkPoint(double x, double y) {
+        if (!Double.isFinite(x) || !Double.isFinite(y)) {
+            throw new IllegalArgumentException("Die Stelle (" + x + "|" + y + ") gibt es nicht. " + EXPLAIN_NOT_FINITE);
+        }
+    }
+
     static void checkPositive(String what, double value) {
+        if (!Double.isFinite(value)) {
+            throw new IllegalArgumentException(what + " muss eine gewöhnliche Zahl sein, war aber " + value + ". "
+                + EXPLAIN_NOT_FINITE);
+        }
         if (!(value > 0)) {
             throw new IllegalArgumentException(what + " muss größer als 0 sein, war aber " + value + ".");
         }
     }
 
     private static double normalize(double degrees) {
+        if (!Double.isFinite(degrees)) {
+            throw new IllegalArgumentException("Der Winkel muss eine gewöhnliche Zahl sein, war aber " + degrees + ". "
+                + EXPLAIN_NOT_FINITE);
+        }
         double normalized = degrees % 360;
         if (normalized < 0) {
             normalized += 360;

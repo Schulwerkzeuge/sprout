@@ -1,6 +1,7 @@
 // Sprout – didaktische Java-Bibliothek für die Sek II
 //   ./gradlew jar          build/libs/sprout.jar
 //   ./gradlew check        Tests (ohne Fenster) und Abgleich der doppelt vorhandenen Beispielklassen
+//   ./gradlew fensterTests Tests mit echtem Fenster (übernehmen kurz Maus und Tastatur)
 //   ./gradlew javadoc      Javadoc (vollständig, mit allen Einzelheiten)
 //   ./gradlew klassendoku  build/klassendoku/Sprout-Klassen.html: Übersicht für Lernende im Stil der Abiturklassen
 //   ./gradlew schulpaket   build/distributions/sprout-schulpaket.zip: beide BlueJ-Projekte zum Kopieren
@@ -11,7 +12,7 @@ plugins {
 }
 
 group = 'org.sproutjava'
-version = '0.2.1'
+version = '0.3.0'
 
 java {
     sourceCompatibility = JavaVersion.VERSION_17
@@ -76,6 +77,23 @@ tasks.register('vizTests', JavaExec) {
     systemProperty 'sprout.headless', 'true'
 }
 tasks.named('check') { dependsOn 'sproutTests', 'vizTests' }
+
+// Tests mit echtem Fenster, Maus und Tastatur. Nicht in check, weil sie einen Bildschirm brauchen und während des
+// Laufs Maus und Tastatur übernehmen. Unter Linux ohne Bildschirm:
+//   xvfb-run -a -s "-screen 0 1024x768x24" ./gradlew fensterTests
+tasks.register('fensterTests') {
+    group = 'verification'
+    description = 'Tests mit echtem Fenster, Maus und Tastatur (braucht einen Bildschirm)'
+}
+['sprout.InputTest', 'sprout.ScaleTest', 'sprout.WindowTest', 'sprout.viz.GraphDragTest', 'sprout.viz.ViewClickTest'].each { klasse ->
+    def einzeln = tasks.register('fenster' + klasse.tokenize('.').last(), JavaExec) {
+        description = "Fenstertest $klasse"
+        classpath = sourceSets.test.runtimeClasspath
+        mainClass = klasse
+        args layout.buildDirectory.dir('fensterbilder').get().asFile.path
+    }
+    tasks.named('fensterTests') { dependsOn einzeln }
+}
 
 tasks.named('javadoc') {
     options.encoding = 'UTF-8'

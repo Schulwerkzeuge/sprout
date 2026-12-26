@@ -17,6 +17,7 @@ Gebraucht wird nur ein JDK ab Version 17.
 
 ```
 ./gradlew check        Tests und Abgleich der doppelt vorhandenen Beispielklassen
+./gradlew fensterTests Tests mit echtem Fenster, Maus und Tastatur
 ./gradlew schulpaket   build/distributions/sprout-schulpaket.zip
 ./gradlew javadoc      Javadoc mit allen Einzelheiten
 ./gradlew klassendoku  Übersicht für Lernende im Stil der Abiturklassen (aus denselben Kommentaren)

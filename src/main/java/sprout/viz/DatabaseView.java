@@ -88,6 +88,8 @@ public class DatabaseView extends StructureView {
     /** Was gelesen wurde: Tabelle (oder null), Fehlermeldung (oder null), Namen der Quelle. */
     static final class Snapshot {
         String[][] data;
+        /** Das Feld, aus dem data gelesen wurde; ist es ein anderes, gab es eine neue Abfrage. */
+        Object table;
         String[] names;
         String[] types;
         String message;
@@ -102,7 +104,7 @@ public class DatabaseView extends StructureView {
                 text.append(String.join(",", names));
             }
             if (data != null) {
-                text.append('#').append(System.identityHashCode(data)).append(':').append(data.length);
+                text.append('#').append(System.identityHashCode(table)).append(':').append(data.length);
                 for (int row = 0; row < Math.min(data.length, MAX_ROWS); row++) {
                     String cells = data[row] == null ? "null" : String.join(CELL_SEPARATOR, nullsAsText(data[row]));
                     text.append('[').append(cells).append(']');
@@ -184,6 +186,7 @@ public class DatabaseView extends StructureView {
         for (Field field : StructureReader.fields(result.getClass())) {
             Object value = StructureReader.get(field, result);
             if (isTable(field.getType())) {
+                snapshot.table = value;
                 snapshot.data = toStrings(value);
             } else if (field.getType() == String[].class) {
                 boolean namedLikeNames = StructureReader.nameHint(field.getName(), "name", "spalte", "column", "titel", "header", "kopf")

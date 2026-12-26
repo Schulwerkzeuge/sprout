@@ -3,7 +3,8 @@ import sprout.viz.ArrayView;
 
 /**
  * Startpunkt zum Ausprobieren in BlueJ: Rechtsklick auf die Klasse Start und eine Methode wählen.
- * Jede Methode öffnet eine eigene Welt. Schließen des Fensters setzt BlueJ zurück.
+ * Die Methoden zu Stufe 2 öffnen jeweils eine eigene Welt; ersteSchritte() und quadrat() zeichnen in die Welt, die
+ * gerade offen ist (gibt es keine, öffnet sich eine). Schließen des Fensters setzt BlueJ zurück.
  */
 public class Start {
 

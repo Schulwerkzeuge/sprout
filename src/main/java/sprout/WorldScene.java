@@ -120,6 +120,11 @@ final class WorldScene implements Scene {
     }
 
     @Override
+    public String problem() {
+        return world.problem();
+    }
+
+    @Override
     public void setRunning(boolean run) {
         if (run) {
             world.start();

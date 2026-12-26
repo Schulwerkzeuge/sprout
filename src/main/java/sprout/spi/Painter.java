@@ -29,6 +29,10 @@ public interface Painter {
 
     void line(double x1, double y1, double x2, double y2, double width, int argb);
 
+    /** Alles bisher Gezeichnete waren die Linien der Stifte; eine Zeichentechnik kann sie als Bild aufbewahren. */
+    default void traceEnd() {
+    }
+
     /** Zeichnet Text mittig um den Ursprung. */
     void text(String text, double size, int argb);
 

@@ -60,6 +60,11 @@ public interface Scene {
 
     void setRunning(boolean running);
 
+    /** Was im Programm zuletzt schiefging, als kurzer Text für die Bedienleiste, oder null. */
+    default String problem() {
+        return null;
+    }
+
     /** Führt genau einen Takt aus, wenn der Takt angehalten ist. */
     void step();
 

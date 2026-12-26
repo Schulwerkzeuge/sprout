@@ -71,6 +71,7 @@ Klasse je Aufgabe:
 | `Toolbar` | die Bedienleiste (Takt, Einzelschritt, Zeitlupe, Inspektor, Größe, Maus) |
 | `Keys` | Tastennamen wie `"left"` und Einfügen aus der Zwischenablage |
 | `Recording` | zeichnet die Befehle eines Bildes auf; gleiche Befehle heißt gleiches Bild, dann wird nicht neu gezeichnet |
+| `TraceLayer` | bewahrt lange Spuren der Stifte als Bild auf und malt nur neue Linien dazu |
 | `Java2DPainter` | die Zeichenbefehle der Figuren in Java2D |
 
 Wer eine andere Zeichentechnik anbinden will, fängt bei `spi/Backend.java` an.

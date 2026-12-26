@@ -21,6 +21,8 @@ public class ArrayView extends Group {
     private static final String BAR = "steelblue";
     private static final String HIGHLIGHT = "orange";
     private static final String MARK = "crimson";
+    /** Hervorgehobene Balken bekommen zusätzlich einen Rand, damit man sie nicht nur an der Farbe erkennt. */
+    private static final String EMPHASIS_BORDER = "black";
 
     private static final int MAX_ELEMENTS = 200;
     /** Bis zu so vielen Elementen steht unter jedem Balken sein Wert; bei mehr wäre die Schrift zu klein. */
@@ -89,6 +91,7 @@ public class ArrayView extends Group {
             double y = array[i] >= 0 ? baseline - height / 2 : baseline + height / 2;
             bars[i].moveTo(barX(i), y);
             bars[i].setColor(BAR);
+            bars[i].setBorderColor("none");
             if (labels != null) {
                 labels[i].setText(array[i]);
             }
@@ -98,15 +101,20 @@ public class ArrayView extends Group {
     /** Der Auftrag hebt das Element an der Stelle index hervor, z. B. das gerade betrachtete. */
     public void highlight(int index) {
         check(index);
-        bars[index].setColor(HIGHLIGHT);
+        emphasize(index, HIGHLIGHT);
     }
 
     /** Der Auftrag markiert zwei Elemente, z. B. die beiden, die gerade verglichen oder vertauscht werden. */
     public void mark(int indexA, int indexB) {
         check(indexA);
         check(indexB);
-        bars[indexA].setColor(MARK);
-        bars[indexB].setColor(MARK);
+        emphasize(indexA, MARK);
+        emphasize(indexB, MARK);
+    }
+
+    private void emphasize(int index, String color) {
+        bars[index].setColor(color);
+        bars[index].setBorderColor(EMPHASIS_BORDER);
     }
 
     private void check(int index) {

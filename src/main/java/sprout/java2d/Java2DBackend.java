@@ -32,6 +32,7 @@ import sprout.spi.Scene;
  *   <li>{@code Keys}: Tastennamen und Einfügen aus der Zwischenablage</li>
  *   <li>{@code Recording}: zeichnet die Befehle eines Bildes auf, damit unveränderte Bilder nicht neu
  *       gezeichnet werden müssen</li>
+ *   <li>{@code TraceLayer}: bewahrt lange Spuren der Stifte als Bild auf</li>
  *   <li>{@code Java2DPainter}: übersetzt die Zeichenbefehle der Figuren in Java2D</li>
  * </ul>
  */
@@ -70,19 +71,34 @@ public final class Java2DBackend implements Backend {
     static void render(Scene scene, Graphics2D g) {
         Recording recording = new Recording();
         recording.record(scene);
-        render(recording, scene.width(), scene.height(), g);
+        render(recording, scene.width(), scene.height(), g, null);
     }
 
-    /** Zeichnet ein aufgezeichnetes Bild der Welt; für das Fenster und für Bildschirmfotos derselbe Weg. */
-    static void render(Recording recording, int width, int height, Graphics2D g) {
+    /**
+     * Zeichnet ein aufgezeichnetes Bild der Welt; für das Fenster und für Bildschirmfotos derselbe Weg.
+     *
+     * @param trace das Zwischenbild für lange Spuren der Stifte oder null
+     */
+    static void render(Recording recording, int width, int height, Graphics2D g, TraceLayer trace) {
+        setQuality(g);
+        g.setColor(new Color(recording.background(), true));
+        g.fillRect(0, 0, width, height);
+        Java2DPainter painter = new Java2DPainter(g);
+        if (trace != null && recording.traceLines() >= TraceLayer.WORTHWHILE_LINES) {
+            trace.paint(recording, width, height, g);
+            recording.replayWithoutTrace(painter);
+        } else {
+            recording.replay(painter);
+        }
+    }
+
+    /** Kantenglättung und genaue Schrift. */
+    static void setQuality(Graphics2D g) {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
         g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
-        g.setColor(new Color(recording.background(), true));
-        g.fillRect(0, 0, width, height);
-        recording.replay(new Java2DPainter(g));
     }
 
     // ------------------------------------------------------------------ Text
