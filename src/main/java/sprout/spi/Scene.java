@@ -30,6 +30,14 @@ public interface Scene {
     default void typed(char c) {
     }
 
+    /** Text aus der Zwischenablage, alles auf einmal. */
+    default void pasted(String text) {
+    }
+
+    /** Das Fenster hat die Tastatur verloren; das Loslassen gedrückter Tasten wird nicht mehr gemeldet. */
+    default void inputLost() {
+    }
+
     /** Die Maus wurde bewegt. Koordinaten in Pixeln der Welt. */
     void mouseMoved(double x, double y);
 

@@ -99,7 +99,7 @@ final class Inspector {
             }
             String text = String.valueOf(content);
             return text.length() > MAX_VALUE_LENGTH ? text.substring(0, MAX_VALUE_LENGTH) + " …" : text;
-        } catch (ReflectiveOperationException | RuntimeException e) {
+        } catch (ReflectiveOperationException | RuntimeException | StackOverflowError e) {
             return "(nicht lesbar)";
         }
     }

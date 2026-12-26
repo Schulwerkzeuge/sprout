@@ -6,7 +6,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Eine vorgemerkte Zustellung: welche Figur ({@link #receiver}) welchen Auftrag ({@link #message}) bekommt.
- * Je nach Auftrag ist der Tastenname, das getippte Zeichen oder der Klickort belegt.
+ * Je nach Auftrag ist der Tastenname, der getippte Text oder der Klickort belegt.
  *
  * <p>Hier stehen auch die Regeln, wer eine Eingabe bekommt ({@link #collect}). Ausgeführt wird eine
  * Zustellung von {@code World.deliver}, damit die Aufruffolge im Debugger kurz und lesbar bleibt.</p>
@@ -19,7 +19,7 @@ final class Delivery {
     final Message message;
     final Shape receiver;
     String key;
-    char character;
+    String text;
     double clickX;
     double clickY;
 
@@ -42,9 +42,9 @@ final class Delivery {
         return delivery;
     }
 
-    private static Delivery typed(TextField receiver, char character) {
+    private static Delivery typed(TextField receiver, String text) {
         Delivery delivery = new Delivery(Message.FIELD_TYPED, receiver);
-        delivery.character = character;
+        delivery.text = text;
         return delivery;
     }
 
@@ -65,7 +65,7 @@ final class Delivery {
             } else if (input instanceof Input.Key key) {
                 forKey(world, key.name(), deliveries);
             } else if (input instanceof Input.Typed typed) {
-                forTyped(world, typed.character(), deliveries);
+                forTyped(world, typed.text(), deliveries);
             }
         }
     }
@@ -105,8 +105,8 @@ final class Delivery {
 
     /** Tasten gehen an das Textfeld mit der Tastatur, sonst an alle Figuren. */
     private static void forKey(World world, String name, List<Delivery> deliveries) {
-        TextField focus = world.focusRaw();
-        if (focus != null && focus.getWorldRaw() == world && focus.isVisibleRaw()) {
+        TextField focus = world.typingFocus();
+        if (focus != null) {
             deliveries.add(key(Message.FIELD_KEY, focus, name));
             deliveries.add(key(Message.KEY, focus, name));
             return;
@@ -118,11 +118,11 @@ final class Delivery {
         }
     }
 
-    /** Getippte Zeichen bekommt nur das Textfeld mit der Tastatur. */
-    private static void forTyped(World world, char character, List<Delivery> deliveries) {
-        TextField focus = world.focusRaw();
-        if (focus != null && focus.getWorldRaw() == world) {
-            deliveries.add(typed(focus, character));
+    /** Getippten Text bekommt nur das Textfeld mit der Tastatur. */
+    private static void forTyped(World world, String text, List<Delivery> deliveries) {
+        TextField focus = world.typingFocus();
+        if (focus != null) {
+            deliveries.add(typed(focus, text));
         }
     }
 

@@ -1,6 +1,7 @@
 package sprout;
 
 import java.util.List;
+import java.util.regex.Pattern;
 
 import sprout.Geometry.Part;
 import sprout.Geometry.Transform;
@@ -27,7 +28,10 @@ public class TextField extends Shape {
     private static final long CURSOR_BLINK_MILLIS = 530;
     /** Abstand des Cursors zum oberen und unteren Rand. */
     private static final double CURSOR_INSET = 7;
-    private static final int MAX = 500;
+    /** So viele Zeichen passen höchstens hinein; was darüber hinaus getippt oder eingefügt wird, entfällt. */
+    private static final int MAX_LENGTH = 500;
+    /** Ganze Zahl oder Kommazahl mit Komma oder Punkt, z. B. 12, -3,5 oder .5; keine Java-Sonderformen wie 5d. */
+    private static final Pattern NUMBER = Pattern.compile("[+-]?(\\d+([.,]\\d*)?|[.,]\\d+)([eE][+-]?\\d+)?");
     private StringBuilder content;
     private int cursor;
     /** Erstes sichtbares Zeichen, falls der Text breiter ist als das Feld. */
@@ -60,7 +64,7 @@ public class TextField extends Shape {
     public void setText(String text) {
         synchronized (World.LOCK) {
             content.setLength(0);
-            content.append(text == null ? "" : text.length() > MAX ? text.substring(0, MAX) : text);
+            content.append(text == null ? "" : text.length() > MAX_LENGTH ? text.substring(0, MAX_LENGTH) : text);
             cursor = content.length();
             scroll = 0;
         }
@@ -81,13 +85,11 @@ public class TextField extends Shape {
      * eine verständliche Fehlermeldung; vorher prüfen lässt sich das mit {@link #isNumber()}.
      */
     public double getNumber() {
-        String trimmed = getText().trim();
-        try {
-            return Double.parseDouble(trimmed.replace(',', '.'));
-        } catch (NumberFormatException e) {
-            throw new IllegalStateException("Im Textfeld steht \"" + trimmed + "\" – das ist keine Zahl. "
+        if (!isNumber()) {
+            throw new IllegalStateException("Im Textfeld steht \"" + getText().trim() + "\" – das ist keine Zahl. "
                 + "Mit isNumber() lässt sich das vorher prüfen.");
         }
+        return Double.parseDouble(getText().trim().replace(',', '.'));
     }
 
     /** Die Anfrage liefert die eingegebene ganze Zahl (siehe {@link #getNumber()}). */
@@ -103,28 +105,23 @@ public class TextField extends Shape {
 
     /** Die Anfrage liefert, ob im Feld eine Zahl steht. */
     public boolean isNumber() {
-        try {
-            Double.parseDouble(getText().trim().replace(',', '.'));
-            return true;
-        } catch (NumberFormatException e) {
-            return false;
-        }
+        return NUMBER.matcher(getText().trim()).matches();
     }
 
     /** Der Auftrag gibt dem Feld die Tastatur, z. B. damit man sofort lostippen kann. */
     public void focus() {
         synchronized (World.LOCK) {
-            World visibleWidth = getWorldRaw();
-            if (visibleWidth != null) {
-                visibleWidth.setFocus(this);
+            World world = getWorldRaw();
+            if (world != null) {
+                world.setFocus(this);
             }
         }
     }
 
-    /** Die Anfrage liefert, ob das Feld gerade die Tastatur hat. */
+    /** Die Anfrage liefert, ob das Feld gerade die Tastatur hat. Ein unsichtbares Feld hat sie nicht. */
     public boolean hasFocus() {
         synchronized (World.LOCK) {
-            return focused;
+            return focused && present();
         }
     }
 
@@ -135,12 +132,13 @@ public class TextField extends Shape {
         focused = gained;
     }
 
-    void typed(char character) {
+    /** Setzt den getippten oder eingefügten Text an der Stelle des Cursors ein. */
+    void typed(String text) {
         synchronized (World.LOCK) {
-            if (content.length() < MAX) {
-                content.insert(cursor, character);
-                cursor++;
-            }
+            int free = MAX_LENGTH - content.length();
+            String fitting = text.length() > free ? text.substring(0, free) : text;
+            content.insert(cursor, fitting);
+            cursor += fitting.length();
         }
     }
 

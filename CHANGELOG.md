@@ -7,6 +7,26 @@ bisher laufen alle Programme der Lernenden mit jeder neuen Fassung unverändert 
 Wie man eine neue Fassung ins eigene BlueJ-Projekt holt, steht in der README unter
 „Neue Sprout-Fassung ins eigene Projekt holen“.
 
+## 0.2.1
+
+Behobene Fehler:
+
+- **Takt:** Nach `stop()` und gleich darauf `start()` (z. B. im Knopf „Neues Spiel“) lief der alte Takt weiter,
+  und das Programm wurde mit jedem Klick schneller.
+- **Tastatur:** Wechselte man bei gedrückter Taste das Fenster oder öffnete sich der Debugger, galt die Taste
+  danach für immer als gedrückt. Dasselbe gilt für die Maustaste.
+- **Textfeld:** Ein unsichtbares Feld (auch in einer unsichtbaren Gruppe) nimmt dem Programm keine Tasten mehr
+  weg. Eingefügter Text kommt vollständig an (bis 500 Zeichen). `isNumber()` hält `5d`, `NaN` oder `0x1p3`
+  nicht mehr für Zahlen.
+- **`update()`** wird erst aufgerufen, wenn der Konstruktor der Figur fertig ist, auch wenn er lange dauert oder
+  im Debugger angehalten ist.
+- **Ansichten** bauen ihre Figuren in ihrer eigenen Welt, auch wenn inzwischen eine zweite geöffnet wurde. Ein
+  fehlerhaftes `toString()` friert das Fenster nicht mehr ein. Bei langen Listen steht „… weitere“ unter dem
+  letzten Element statt darüber.
+- **Tasten:** `Keyboard.isPressed` kennt auch `"delete"`, `"home"` und `"end"`; für „entf“ wird `"delete"`
+  vorgeschlagen.
+- **`getRotation()`** liefert nie 360, sondern 0.
+
 ## 0.2.0
 
 ### Für den Unterricht

@@ -345,7 +345,7 @@ public final class Tests {
             waitFor(feld::hasFocus);
             check(feld.hasFocus(), "Fokus nach Klick");
             for (char c : "Grüße".toCharArray()) {
-                w.queueTyped(c);
+                w.queueTyped(String.valueOf(c));
             }
             w.queueKey("w");
             waitFor(() -> feld.getText().equals("Grüße"));
@@ -354,9 +354,9 @@ public final class Tests {
             check(spieler.lastKey.isEmpty(), "Spielfigur hat die Taste gesehen: " + spieler.lastKey);
             w.queueKey("left");
             w.queueKey("backspace");
-            w.queueTyped('s');
+            w.queueTyped("s");
             w.queueKey("end");
-            w.queueTyped('!');
+            w.queueTyped("!");
             waitFor(() -> feld.getText().endsWith("!"));
             check(feld.getText().equals("Grüse!"), "bearbeitet: " + feld.getText());
             w.queueClick(700, 550);
@@ -439,6 +439,130 @@ public final class Tests {
             check(sprout.java2d.RecordingProbe.noticesChange(scene, () -> w.setBackground("black")), "Hintergrund");
             check(sprout.java2d.RecordingProbe.noticesChange(scene, () -> new Line(0, 0, 10, 10)), "neue Figur");
             check(sprout.java2d.RecordingProbe.noticesChange(scene, () -> tri.setVisible(false)), "unsichtbar");
+        });
+        test("Takt: nach stop() und start() nicht schneller", () -> {
+            World w = new World();
+            Zaehler z = new Zaehler();
+            w.setSpeed(100);
+            w.start();
+            for (int i = 0; i < 5; i++) {
+                w.stop();
+                w.start();
+            }
+            Thread.sleep(200);
+            int before = z.updates;
+            Thread.sleep(1000);
+            int perSecond = z.updates - before;
+            w.stop();
+            check(perSecond > 50 && perSecond < 130, "etwa 100 Takte pro Sekunde, waren " + perSecond);
+        });
+        test("Takt: kein update(), solange der Konstruktor läuft", () -> {
+            World w = new World();
+            w.start();
+            LangsamerZaehler z = new LangsamerZaehler();
+            waitFor(() -> z.updates > 0);
+            w.stop();
+            check(!LangsamerZaehler.calledEarly, "update() kam vor dem Ende des Konstruktors");
+            check(z.updates > 0, "danach läuft update()");
+        });
+        test("Drehwinkel bleibt unter 360", () -> {
+            new World();
+            Circle c = new Circle();
+            c.turnRight(0.3);
+            c.turnLeft(0.1);
+            c.turnLeft(0.2);
+            check(c.getRotation() == 0, "war " + c.getRotation());
+            c.turnLeft(90);
+            check(c.getRotation() == 270, "war " + c.getRotation());
+        });
+        test("Verstecktes Textfeld bekommt keine Tasten", () -> {
+            World w = new World();
+            Group maske = new Group();
+            TextField feld = new TextField(0, 0, 200);
+            maske.add(feld);
+            Klickzaehler figur = new Klickzaehler(100, 100);
+            WorldScene scene = new WorldScene(w);
+            feld.focus();
+            scene.key("left", true);
+            waitFor(() -> !Keyboard.isPressed("left"));
+            check(!Keyboard.isPressed("left") && figur.lastKey.isEmpty(), "sichtbar: nur das Feld bekommt die Taste");
+            maske.setVisible(false);
+            check(!feld.hasFocus(), "unsichtbar: keine Tastatur");
+            scene.key("right", true);
+            scene.typed('x');
+            waitFor(() -> figur.lastKey.equals("right"));
+            check(Keyboard.isPressed("right") && figur.lastKey.equals("right"), "versteckt: das Programm bekommt die Taste");
+            check(feld.isEmpty(), "das versteckte Feld bleibt leer");
+            maske.setVisible(true);
+            check(feld.hasFocus(), "wieder sichtbar: das Feld hat die Tastatur zurück");
+            scene.key("right", false);
+        });
+        test("Textfeld: langer Text wird vollständig eingefügt", () -> {
+            World w = new World();
+            TextField feld = new TextField(100, 100, 200);
+            feld.focus();
+            WorldScene scene = new WorldScene(w);
+            scene.pasted("a\r\nb\tc" + "x".repeat(400));
+            waitFor(() -> !feld.isEmpty());
+            check(feld.getText().equals("a b c" + "x".repeat(400)), "Länge " + feld.getText().length());
+            scene.pasted("y".repeat(200));
+            waitFor(() -> feld.getText().length() == 500);
+            check(feld.getText().length() == 500, "höchstens 500 Zeichen");
+        });
+        test("Textfeld: isNumber() erkennt nur gewöhnliche Zahlen", () -> {
+            new World();
+            TextField feld = new TextField(100, 100, 200);
+            for (String zahl : new String[] {"12", "-3,5", "+7", "0.25", ",5", "3.", " 42 ", "1e3"}) {
+                feld.setText(zahl);
+                check(feld.isNumber(), zahl + " ist eine Zahl");
+                feld.getNumber();
+            }
+            for (String keine : new String[] {"", "5d", "2f", "NaN", "Infinity", "0x1p3", "1.000,5", "abc", "-"}) {
+                feld.setText(keine);
+                check(!feld.isNumber(), keine + " ist keine Zahl");
+                expect(feld::getNumber, "das ist keine Zahl");
+            }
+        });
+        test("Tastatur: Entf, Pos1 und Ende; losgelassen, wenn das Fenster die Tastatur verliert", () -> {
+            World w = new World();
+            WorldScene scene = new WorldScene(w);
+            for (String key : new String[] {"delete", "home", "end"}) {
+                scene.key(key, true);
+                check(Keyboard.isPressed(key), key);
+            }
+            scene.mouseButton(true);
+            Mouse.wasClicked();
+            scene.inputLost();
+            check(!Keyboard.isPressed("delete") && !Keyboard.isPressed("end"), "alle Tasten losgelassen");
+            check(!Mouse.isPressed() && !Mouse.wasClicked(), "Maustaste losgelassen, aber kein Klick");
+            expect(() -> Keyboard.isPressed("entf"), "Meintest du \"delete\"?");
+            expect(() -> Keyboard.isPressed(" "), "Meintest du \"space\"?");
+        });
+        test("Ansicht baut ihre Figuren in ihrer eigenen Welt", () -> {
+            World first = new World();
+            sprout.viz.QueueView view = new sprout.viz.QueueView(new java.util.ArrayDeque<>(java.util.List.of(1, 2, 3)));
+            World second = new World();
+            synchronized (World.LOCK) {
+                new WorldScene(first).paint(new NullPainter());
+            }
+            check(view.size() > 0, "die Ansicht zeigt etwas");
+            check(second.allShapes().isEmpty(), "nichts davon in der zweiten Welt");
+            check(World.getActive() == second, "aktiv bleibt die zweite Welt");
+        });
+        test("Ansicht: endloses toString() hält das Zeichnen nicht auf", () -> {
+            World w = new World();
+            java.util.Stack<Object> stack = new java.util.Stack<>();
+            stack.push(new Object() {
+                @Override
+                public String toString() {
+                    return "ich bin " + this;
+                }
+            });
+            sprout.viz.StackView view = new sprout.viz.StackView(stack);
+            synchronized (World.LOCK) {
+                new WorldScene(w).paint(new NullPainter());
+            }
+            check(view.size() > 0, "die Ansicht zeigt trotzdem etwas");
         });
         test("clear() leert die Welt", () -> {
             World w = new World();
@@ -647,6 +771,48 @@ public final class Tests {
         public void onKey(String key) {
             lastKey = key;
         }
+    }
+
+    static final class Zaehler extends Circle {
+        volatile int updates;
+
+        @Override
+        public void update() {
+            updates++;
+        }
+    }
+
+    static final class LangsamerZaehler extends Circle {
+        static volatile boolean calledEarly;
+        volatile int updates;
+        private String name;
+
+        LangsamerZaehler() {
+            World.pause(300);
+            name = "fertig";
+        }
+
+        @Override
+        public void update() {
+            if (name == null) {
+                calledEarly = true;
+            }
+            updates++;
+        }
+    }
+
+    /** Zeichnet nichts; für Tests, die nur wissen wollen, was beim Zeichnen passiert. */
+    static class NullPainter implements sprout.spi.Painter {
+        @Override public void push() { }
+        @Override public void pop() { }
+        @Override public void transform(double x, double y, double rotationDegrees, double scale) { }
+        @Override public void fillEllipse(double radiusX, double radiusY, int argb) { }
+        @Override public void strokeEllipse(double radiusX, double radiusY, double width, int argb) { }
+        @Override public void fillPolygon(double[] xs, double[] ys, int argb) { }
+        @Override public void strokePolygon(double[] xs, double[] ys, double width, int argb) { }
+        @Override public void line(double x1, double y1, double x2, double y2, double width, int argb) { }
+        @Override public void text(String text, double size, int argb) { }
+        @Override public void image(sprout.spi.ImageHandle image) { }
     }
 
     static final class Pauser extends Circle {

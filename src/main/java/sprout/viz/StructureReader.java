@@ -372,8 +372,9 @@ final class StructureReader {
         String text;
         try {
             text = hasOwnToString(object) ? String.valueOf(object) : describe(object);
-        } catch (RuntimeException e) {
-            text = "?";
+        } catch (RuntimeException | StackOverflowError e) {
+            // ein Fehler im toString() der Lernenden, z. B. ein endloser Aufruf von sich selbst
+            text = "toString()?";
         }
         return text.length() > MAX_LABEL_LENGTH ? text.substring(0, MAX_LABEL_LENGTH - 1) + "…" : text;
     }

@@ -44,6 +44,7 @@ final class LinearDrawer {
     private static final double END_MARK_RIGHT = 16;
     /** Halbe geschätzte Zeichenbreite in Schriftgröße NOTE_SIZE, um den Text „null“ rechts anzusetzen. */
     private static final double END_MARK_HALF_CHAR = 3.5;
+    private static final double OVERFLOW_HINT_BELOW = 48;
     /** Rückgabewerte von currentIndex. */
     static final int NO_ACCESS = -1;
     static final int UNKNOWN = -2;
@@ -187,15 +188,18 @@ final class LinearDrawer {
         }
     }
 
-    /** Passen nicht alle Elemente ins Bild, steht hinter dem letzten sichtbaren, wie viele fehlen. */
+    /**
+     * Passen nicht alle Elemente ins Bild, steht unter dem letzten sichtbaren, wie viele fehlen. Bei Schlange und
+     * Liste tief genug, dass „aktuelles Element“ und die Zeigernamen darüber noch Platz haben.
+     */
     private void drawOverflowHint() {
         if (visibleCount >= elementCount) {
             return;
         }
         int last = visibleCount - 1;
-        double x = centerX[last] + (vertical ? 0 : elementWidth);
-        double y = centerY[last] + (vertical ? StructureView.BOX_H : 0);
-        view.text(x, y, "… " + (elementCount - visibleCount) + " weitere", StructureView.NOTE_SIZE, StructureView.MUTED);
+        double below = vertical ? StructureView.BOX_H : StructureView.BOX_H / 2 + OVERFLOW_HINT_BELOW;
+        view.text(centerX[last], centerY[last] + below, "… " + (elementCount - visibleCount) + " weitere",
+            StructureView.NOTE_SIZE, StructureView.MUTED);
     }
 
     /** In der Inhaltsdarstellung: die Begriffe der Schnittstelle (top, front, aktuelles Element). */

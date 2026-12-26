@@ -7,6 +7,8 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.event.FocusEvent;
+import java.awt.event.FocusListener;
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
 import java.awt.event.MouseEvent;
@@ -22,7 +24,7 @@ import sprout.spi.Scene;
  * Die Zeichenfläche im Fenster. Zeigt die Welt passend vergrößert oder verkleinert und gibt Maus und Tastatur
  * an die Welt weiter, Mauspositionen umgerechnet in Weltkoordinaten.
  */
-final class WorldView extends JPanel implements KeyListener, MouseListener, MouseMotionListener {
+final class WorldView extends JPanel implements KeyListener, MouseListener, MouseMotionListener, FocusListener {
 
     /** Grau um die Welt, wenn das Fenster ein anderes Seitenverhältnis hat als die Welt. */
     private static final Color MARGIN_COLOR = new Color(0xb0bec5);
@@ -61,6 +63,7 @@ final class WorldView extends JPanel implements KeyListener, MouseListener, Mous
         setFocusable(true);
         setFocusTraversalKeysEnabled(false); // auch Tab als Taste melden
         addKeyListener(this);
+        addFocusListener(this);
         addMouseListener(this);
         addMouseMotionListener(this);
     }
@@ -68,6 +71,7 @@ final class WorldView extends JPanel implements KeyListener, MouseListener, Mous
     void setInspecting(boolean on) {
         inspecting = on;
         selected = null;
+        scene.inputLost(); // eine gerade gedrückte Maustaste meldet der Inspektor nicht mehr
         repaint();
     }
 
@@ -114,6 +118,16 @@ final class WorldView extends JPanel implements KeyListener, MouseListener, Mous
         if (name != null) {
             scene.key(name, false);
         }
+    }
+
+    @Override
+    public void focusGained(FocusEvent e) {
+    }
+
+    /** Ein anderes Fenster ist nach vorn gekommen, z. B. BlueJ oder sein Debugger. */
+    @Override
+    public void focusLost(FocusEvent e) {
+        scene.inputLost();
     }
 
     // ------------------------------------------------------------------ Maus

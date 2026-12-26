@@ -41,6 +41,11 @@ public final class Mouse {
         y = my;
     }
 
+    /** Lässt die Maustaste los, ohne dass es als Klick zählt. */
+    static synchronized void release() {
+        pressed = false;
+    }
+
     static synchronized void button(World world, boolean down) {
         if (pressed && !down) {
             clicked = true;

@@ -9,7 +9,7 @@ import sprout.spi.Scene;
 
 /**
  * Übersetzt Java-Tastencodes in die Tastennamen von Sprout ("a", "7", "left", "space" …), so wie sie in
- * {@code Keyboard.isDown("left")} und {@code onKey(String key)} vorkommen.
+ * {@code Keyboard.isPressed("left")} und {@code onKey(String key)} vorkommen.
  */
 final class Keys {
 
@@ -55,14 +55,12 @@ final class Keys {
         return e.getKeyCode() == KeyEvent.VK_V && (e.isControlDown() || e.isMetaDown());
     }
 
-    /** Tippt den Text aus der Zwischenablage Zeichen für Zeichen (für Textfelder); Zeilenumbrüche als Leerzeichen. */
+    /** Gibt den Text aus der Zwischenablage an die Welt weiter (für Textfelder). */
     static void paste(Scene scene) {
         try {
             Object text = Toolkit.getDefaultToolkit().getSystemClipboard().getData(DataFlavor.stringFlavor);
             if (text instanceof String string) {
-                for (char c : string.toCharArray()) {
-                    scene.typed(c == '\n' || c == '\r' ? ' ' : c);
-                }
+                scene.pasted(string);
             }
         } catch (Exception e) {
             // keine Zwischenablage oder kein Text darin: nichts einfügen

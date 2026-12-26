@@ -68,8 +68,22 @@ final class WorldScene implements Scene {
     @Override
     public void typed(char character) {
         if (!Character.isISOControl(character)) {
-            world.queueTyped(character);
+            world.queueTyped(String.valueOf(character));
         }
+    }
+
+    @Override
+    public void pasted(String text) {
+        // Ein Textfeld hat nur eine Zeile: Zeilenumbrüche und Tabulatoren werden zu Leerzeichen
+        String singleLine = text.replaceAll("\\R|\t", " ").replaceAll("\\p{Cntrl}", "");
+        if (!singleLine.isEmpty()) {
+            world.queueTyped(singleLine);
+        }
+    }
+
+    @Override
+    public void inputLost() {
+        world.releaseInput();
     }
 
     @Override

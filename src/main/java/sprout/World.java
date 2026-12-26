@@ -29,6 +29,11 @@ public class World {
     static final Object STUDENT = new Object();
 
     private static World active;
+    /**
+     * Die Welt, deren Ansichten sich gerade auffrischen, sonst null. Eine Ansicht baut dabei neue Figuren; die
+     * gehören in ihre Welt, auch wenn inzwischen eine andere aktiv ist. Nur unter LOCK lesen und setzen.
+     */
+    private static World refreshing;
     private static Backend backend;
 
     /** Merkt sich, ob der aktuelle Thread gerade update() ausführt. */
@@ -59,7 +64,8 @@ public class World {
 
     private int stepsPerSecond = DEFAULT_STEPS_PER_SECOND;
     private volatile boolean running;
-    private Thread ticker;
+    /** Der Thread, der gerade den Takt gibt. Nach stop() und start() ist es ein neuer; der alte hört dann auf. */
+    private volatile Thread ticker;
     private long tick;
     private boolean started;
     private volatile boolean slowMotion;
@@ -220,7 +226,7 @@ public class World {
     static World active() {
         World world;
         synchronized (LOCK) {
-            world = active;
+            world = refreshing != null ? refreshing : active;
         }
         if (world == null) {
             // außerhalb der Sperre erzeugen: das Öffnen des Fensters wartet auf den Zeichen-Thread
@@ -285,8 +291,8 @@ public class World {
         queue(new Input.Key(key));
     }
 
-    void queueTyped(char character) {
-        queue(new Input.Typed(character));
+    void queueTyped(String text) {
+        queue(new Input.Typed(text));
     }
 
     private void queue(Input input) {
@@ -335,7 +341,7 @@ public class World {
     /** Ob ein Textfeld dieser Welt gerade die Tastatur hat. */
     boolean hasTypingFocus() {
         synchronized (LOCK) {
-            return focus != null && focus.getWorldRaw() == this;
+            return typingFocus() != null;
         }
     }
 
@@ -347,12 +353,22 @@ public class World {
     void windowClosed() {
         running = false;
         closed = true;
+        releaseInput();
         synchronized (LOCK) {
             if (active == this) {
                 active = null; // die nächste Figur öffnet eine neue Welt mit neuem Fenster
             }
         }
         wakeEvents();
+    }
+
+    /**
+     * Lässt alle Tasten und die Maustaste los. Wechselt man bei gedrückter Taste das Fenster (oder öffnet sich der
+     * Debugger), erfährt Sprout das Loslassen nicht mehr; die Taste gälte sonst für immer als gedrückt.
+     */
+    void releaseInput() {
+        Keyboard.releaseAll();
+        Mouse.release();
     }
 
     private void wakeEvents() {
@@ -439,6 +455,15 @@ public class World {
     }
 
     /**
+     * Das Textfeld, das die Tasten bekommt, oder null. Ein entferntes oder unsichtbares Feld (auch in einer
+     * unsichtbaren Gruppe) bekommt keine: Sonst würde z. B. eine ausgeblendete Anmeldemaske dem Spiel danach alle
+     * Tasten wegnehmen. Unter LOCK aufrufen.
+     */
+    TextField typingFocus() {
+        return focus != null && focus.getWorldRaw() == this && focus.present() ? focus : null;
+    }
+
+    /**
      * Führt einen Takt aus: zuerst die Ereignisse, dann update() bei allen Figuren.
      *
      * <p>Unter der Sperre wird nur festgelegt, wer was bekommt. Die Methoden der Lernenden laufen ohne die
@@ -452,8 +477,8 @@ public class World {
             synchronized (LOCK) {
                 tick++;
                 for (Shape shape : allShapes()) {
-                    // neue Figuren erst ab dem übernächsten Takt: ihr Konstruktor ist dann sicher fertig
-                    if (shape.getWorldRaw() != this || shape.addedAtTick() >= tick - 1) {
+                    // neue Figuren erst ab dem übernächsten Takt und nie, solange ihr Konstruktor noch läuft
+                    if (shape.getWorldRaw() != this || shape.addedAtTick() >= tick - 1 || shape.isConstructing()) {
                         continue;
                     }
                     deliveries.add(Delivery.update(shape));
@@ -482,7 +507,7 @@ public class World {
                 case KEY -> receiver.onKey(delivery.key);
                 case FIELD_CLICK -> ((TextField) receiver).clickedAt(delivery.clickX, delivery.clickY);
                 case FIELD_KEY -> ((TextField) receiver).keyPressed(delivery.key);
-                case FIELD_TYPED -> ((TextField) receiver).typed(delivery.character);
+                case FIELD_TYPED -> ((TextField) receiver).typed(delivery.text);
             }
         } finally {
             IN_UPDATE.remove();
@@ -539,7 +564,9 @@ public class World {
         @Override
         public void run() {
             long next = System.nanoTime();
-            while (running) {
+            // „ticker == this“: Folgt auf stop() gleich start(), gibt es schon einen neuen Takt-Thread. Ohne die
+            // Prüfung liefen beide weiter, und das Programm wäre doppelt so schnell.
+            while (running && ticker == this) {
                 try {
                     step();
                 } catch (RuntimeException | Error e) {
@@ -584,16 +611,29 @@ public class World {
         }
     }
 
+    /**
+     * Eine Ansicht darf das Zeichnen nie verhindern. Sie ruft toString() der gezeigten Objekte auf, und darin kann
+     * alles schiefgehen, auch eine endlose Rekursion (StackOverflowError).
+     */
+    private static void refresh(sprout.spi.Refreshable refreshable) {
+        try {
+            refreshable.refresh();
+        } catch (RuntimeException | StackOverflowError e) {
+            // die Ansicht bleibt, wie sie ist; beim nächsten Bild versucht sie es wieder
+        }
+    }
+
     /** Zeichnet die Linien der Stifte und darüber alle Figuren. Unter LOCK aufrufen. */
     void paint(Painter painter) {
-        for (Shape shape : allShapes()) {
-            if (shape instanceof sprout.spi.Refreshable refreshable) {
-                try {
-                    refreshable.refresh();
-                } catch (RuntimeException e) {
-                    // eine Ansicht darf das Zeichnen nie verhindern
+        refreshing = this;
+        try {
+            for (Shape shape : allShapes()) {
+                if (shape instanceof sprout.spi.Refreshable refreshable) {
+                    refresh(refreshable);
                 }
             }
+        } finally {
+            refreshing = null;
         }
         for (int i = 0; i < trace.size(); i++) {
             double[] segment = trace.get(i); // x1, y1, x2, y2, Linienstärke

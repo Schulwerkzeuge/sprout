@@ -33,8 +33,11 @@ public abstract class Shape {
      * Takt-Thread eine halb gebaute Figur sehen (z. B. eine Gruppe ohne Teileliste).
      */
     private volatile boolean ready;
-    /** Der Thread, der die Figur erzeugt hat; solange er noch in ihrem Konstruktor steckt, gibt es keine Ereignisse. */
-    private final Thread creator = Thread.currentThread();
+    /**
+     * Der Thread, der die Figur erzeugt hat; solange er noch in ihrem Konstruktor steckt, bekommt sie weder
+     * update() noch Ereignisse. Danach null (siehe isConstructing).
+     */
+    private volatile Thread creator = Thread.currentThread();
 
     /** Nur innerhalb der Bibliothek: eigene Figuren erben von einer der fertigen Figuren. */
     Shape(double x, double y, String defaultColor) {
@@ -362,22 +365,34 @@ public abstract class Shape {
 
     /**
      * Steckt der erzeugende Thread noch im Konstruktor dieser Figur (oder einer Oberklasse)? Dann bekommt sie
-     * noch keine Ereignisse, denn die Attribute einer eigenen Unterklasse könnten noch fehlen.
+     * weder update() noch Ereignisse, denn die Attribute einer eigenen Unterklasse könnten noch fehlen. Sprout
+     * kann das nur an der Aufruffolge des Threads erkennen. Das Nachsehen ist langsam; ist der Konstruktor einmal
+     * fertig, entfällt es, weil creator dann null ist.
      */
     final boolean isConstructing() {
         if (!ready) {
             return true;
         }
-        Thread t = creator;
-        if (t == Thread.currentThread() || !t.isAlive()) {
+        Thread thread = creator;
+        if (thread == null) {
             return false;
         }
-        for (StackTraceElement f : t.getStackTrace()) {
-            if (f.getMethodName().equals("<init>")) {
-                for (Class<?> k = getClass(); k != null && k != Object.class; k = k.getSuperclass()) {
-                    if (k.getName().equals(f.getClassName())) {
-                        return true;
-                    }
+        if (thread != Thread.currentThread() && thread.isAlive() && isInConstructor(thread)) {
+            return true;
+        }
+        creator = null;
+        return false;
+    }
+
+    /** Ob der Thread gerade einen Konstruktor dieser Klasse oder einer Oberklasse ausführt. */
+    private boolean isInConstructor(Thread thread) {
+        for (StackTraceElement call : thread.getStackTrace()) {
+            if (!call.getMethodName().equals("<init>")) {
+                continue;
+            }
+            for (Class<?> type = getClass(); type != Object.class; type = type.getSuperclass()) {
+                if (type.getName().equals(call.getClassName())) {
+                    return true;
                 }
             }
         }
@@ -434,7 +449,11 @@ public abstract class Shape {
 
     private static double normalize(double degrees) {
         double normalized = degrees % 360;
-        return normalized < 0 ? normalized + 360 : normalized;
+        if (normalized < 0) {
+            normalized += 360;
+        }
+        // ein winziger negativer Rest (Rundungsfehler) ergibt hier genau 360; das ist dieselbe Richtung wie 0
+        return normalized == 360 ? 0 : normalized;
     }
 
     /** Hilfe für BlueJ und Fehlersuche: z. B. "Circle bei (120.0|80.0)". */

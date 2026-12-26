@@ -15,7 +15,7 @@ sealed interface Input {
     record Key(String name) implements Input {
     }
 
-    /** Ein getipptes Zeichen, für Textfelder. */
-    record Typed(char character) implements Input {
+    /** Getippter Text für Textfelder: ein einzelnes Zeichen oder alles, was auf einmal eingefügt wurde. */
+    record Typed(String text) implements Input {
     }
 }

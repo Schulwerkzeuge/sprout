@@ -8,7 +8,7 @@ import java.util.Set;
 /**
  * Fragt die Tastatur ab. Tasten werden mit englischen Namen angegeben:
  * Buchstaben "a" bis "z", Ziffern "0" bis "9", außerdem "left", "right", "up", "down",
- * "space", "enter", "escape", "backspace", "tab", "shift", "control" und "alt".
+ * "space", "enter", "escape", "backspace", "delete", "home", "end", "tab", "shift", "control" und "alt".
  */
 public final class Keyboard {
 
@@ -25,13 +25,14 @@ public final class Keyboard {
             NAMES.add(String.valueOf(c));
         }
         for (String n : new String[] {"left", "right", "up", "down", "space", "enter", "escape",
-            "backspace", "tab", "shift", "control", "alt"}) {
+            "backspace", "delete", "home", "end", "tab", "shift", "control", "alt"}) {
             NAMES.add(n);
         }
         String[] german = {"links", "left", "rechts", "right", "oben", "up", "hoch", "up", "unten", "down",
             "runter", "down", "leertaste", "space", "leer", "space", "eingabe", "enter", "return", "enter",
             "esc", "escape", "strg", "control", "ctrl", "control", "umschalt", "shift", "pfeil links", "left",
-            "pfeil rechts", "right", "pfeil hoch", "up", "pfeil runter", "down", "entf", "backspace"};
+            "pfeil rechts", "right", "pfeil hoch", "up", "pfeil runter", "down", "entf", "delete", "entfernen", "delete",
+            "rücktaste", "backspace", "löschen", "backspace", "pos1", "home", "ende", "end", "", "space"};
         for (int i = 0; i < german.length; i += 2) {
             GERMAN.put(german[i], german[i + 1]);
         }
@@ -71,6 +72,13 @@ public final class Keyboard {
         }
     }
 
+    /** Lässt alle Tasten los, wenn das Fenster das Loslassen nicht mehr mitbekommt. */
+    static void releaseAll() {
+        synchronized (PRESSED) {
+            PRESSED.clear();
+        }
+    }
+
     private static String check(String key) {
         if (key == null) {
             throw new IllegalArgumentException("Es wurde keine Taste angegeben (null). Beispiel: \"left\".");
@@ -83,6 +91,6 @@ public final class Keyboard {
         throw new IllegalArgumentException("Die Taste \"" + key + "\" ist unbekannt. "
             + (hint != null ? "Meintest du \"" + hint + "\"?"
                 : "Erlaubt sind Buchstaben, Ziffern und \"left\", \"right\", \"up\", \"down\", \"space\", \"enter\", "
-                + "\"escape\", \"backspace\", \"tab\", \"shift\", \"control\", \"alt\"."));
+                + "\"escape\", \"backspace\", \"delete\", \"home\", \"end\", \"tab\", \"shift\", \"control\", \"alt\"."));
     }
 }
